@@ -6,6 +6,7 @@ import {
   Flame,
   Info,
   Lock,
+  Printer,
   Share2,
   Sparkles,
   Star,
@@ -20,6 +21,7 @@ import {
   getPackConcepts
 } from '../data/examPacks';
 import { ConceptUserRecord, CurriculumData, ReadyBookId } from '../types';
+import { ExportLaunchPreset } from '../utils/exportBuilder';
 
 interface UnitsViewProps {
   activeBook: ReadyBookBundle;
@@ -34,6 +36,7 @@ interface UnitsViewProps {
   onSelectBook: (bookId: ReadyBookId) => void;
   onStartPackQuiz: (target: ExamPackId | 'allWeak') => void;
   onStartPackFlashcard: (scope: string) => void;
+  onOpenExport: (preset?: ExportLaunchPreset) => void;
 }
 
 export const UnitsView: React.FC<UnitsViewProps> = ({
@@ -48,7 +51,8 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
   onShareUnit,
   onSelectBook,
   onStartPackQuiz,
-  onStartPackFlashcard
+  onStartPackFlashcard,
+  onOpenExport
 }) => {
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
 
@@ -89,14 +93,29 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
             <span className="eyebrow">108 課綱・{activeBook.gradeLabel}</span>
             <h2 className="hero-title">{activeBook.title} 收割進度</h2>
           </div>
-          <button
-            className="ghost-btn"
-            onClick={() => setShowCurriculumModal(true)}
-            title="查看 108 課綱對照表"
-          >
-            <Info size={16} />
-            <span>本冊課綱</span>
-          </button>
+          <div className="hero-top-actions">
+            <button
+              className="ghost-btn"
+              onClick={() =>
+                onOpenExport({
+                  scopeKind: 'units',
+                  bookId: activeBook.id
+                })
+              }
+              title="列印 A4 小考卷或匯出 Obsidian Markdown 複習單"
+            >
+              <Printer size={15} />
+              <span>印卷／MD</span>
+            </button>
+            <button
+              className="ghost-btn"
+              onClick={() => setShowCurriculumModal(true)}
+              title="查看 108 課綱對照表"
+            >
+              <Info size={16} />
+              <span>課綱</span>
+            </button>
+          </div>
         </div>
 
         <div className="progress-bar-wrap">
@@ -330,6 +349,20 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
               >
                 <Sparkles size={13} />
                 <span>閃卡</span>
+              </button>
+              <button
+                className="chip-action"
+                disabled={allWeakCount === 0}
+                onClick={() =>
+                  onOpenExport({
+                    scopeKind: 'allWeak',
+                    bookId: activeBook.id
+                  })
+                }
+                title="匯出跨冊總錯題本為 A4 小考卷或 Obsidian Markdown"
+              >
+                <Printer size={13} />
+                <span>印卷／MD</span>
               </button>
             </div>
           </div>

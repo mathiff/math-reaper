@@ -4,6 +4,7 @@ import {
   GraduationCap,
   HelpCircle,
   Layers,
+  Printer,
   QrCode,
   Save,
   Share2,
@@ -148,6 +149,18 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                 </div>
                 <p>
                   在「單元庫」點單元卡的「<strong>分享</strong>」，可切換產生該單元的測驗／背誦／閃卡 QR Code，並可下載高解析 PNG 貼進簡報或講義；在「背誦清單」點卡片右上角分享鈕，學生點開將自動切冊、定位並展開該則詳解。
+                </p>
+              </div>
+
+              <div className="help-card">
+                <div className="help-card-head">
+                  <span className="help-step-icon">
+                    <Printer size={16} />
+                  </span>
+                  <strong>A4 小考卷列印＆Obsidian Markdown 匯出</strong>
+                </div>
+                <p>
+                  點右上角「<strong>印表機</strong>」鈕（或在背誦清單篩選後點「匯出這批」、教師後台點「印易錯卷／MD」），可依指定單元、段考範圍或錯題本一鍵排版「<strong>條件填充卷／綜合小考／公式默寫卷</strong>」，自由切換學生卷、教師紅字解答卷或一次印雙份自動換頁，並附右上角線上複習 QR Code；另支援匯出完整保留 <code>$LaTeX$</code> 與 <code>CON-</code> 編碼的 Obsidian Markdown 複習單。
                 </p>
               </div>
 

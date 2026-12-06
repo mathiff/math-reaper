@@ -11,6 +11,7 @@ import {
   EyeOff,
   FileEdit,
   Flame,
+  Printer,
   Search,
   Share2,
   ShieldAlert,
@@ -26,8 +27,10 @@ import {
   MasteryLevel
 } from '../types';
 import { MathFormula, MathText } from './MathText';
+import { ExportLaunchPreset } from '../utils/exportBuilder';
 
 interface StudyListViewProps {
+  bookTitle: string;
   concepts: ConceptItem[];
   units: BookUnitMeta[];
   initialUnitFilter: number | 'all';
@@ -38,6 +41,7 @@ interface StudyListViewProps {
   onSetMastery: (id: string, mastery: MasteryLevel) => void;
   onSaveNote: (id: string, note: string) => void;
   onShareConcept: (concept: ConceptItem) => void;
+  onOpenExport: (preset?: ExportLaunchPreset) => void;
 }
 
 const CATEGORIES: Array<'全部' | ConceptCategory> = [
@@ -51,6 +55,7 @@ const CATEGORIES: Array<'全部' | ConceptCategory> = [
 ];
 
 export const StudyListView: React.FC<StudyListViewProps> = ({
+  bookTitle,
   concepts,
   units,
   initialUnitFilter,
@@ -60,7 +65,8 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
   onToggleStar,
   onSetMastery,
   onSaveNote,
-  onShareConcept
+  onShareConcept,
+  onOpenExport
 }) => {
   const [unitFilter, setUnitFilter] = useState<number | 'all'>(initialUnitFilter);
   const [categoryFilter, setCategoryFilter] = useState<'全部' | ConceptCategory>('全部');
@@ -259,6 +265,31 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
             onClick={() => setStatusFilter('new')}
           >
             未學習
+          </button>
+          <button
+            type="button"
+            className="mini-tab export-filtered-btn"
+            disabled={filteredConcepts.length === 0}
+            onClick={() => {
+              const parts: string[] = [isCrossBookIdSearch ? '跨冊搜尋' : bookTitle];
+              if (!isCrossBookIdSearch && unitFilter !== 'all') {
+                parts.push(`U${String(unitFilter).padStart(2, '0')}`);
+              }
+              if (categoryFilter !== '全部') parts.push(categoryFilter);
+              if (statusFilter === 'starred') parts.push('星號收藏');
+              else if (statusFilter === 'weak') parts.push('不熟錯題');
+              else if (statusFilter === 'new') parts.push('未學習');
+              if (searchQuery.trim()) parts.push(`「${searchQuery.trim()}」`);
+              onOpenExport({
+                scopeKind: 'custom',
+                customConcepts: filteredConcepts,
+                customTitle: parts.join('・')
+              });
+            }}
+            title="將目前篩選出的觀念列印成小考卷或匯出 Obsidian Markdown"
+          >
+            <Printer size={12} />
+            <span>匯出這批 ({filteredConcepts.length})</span>
           </button>
         </div>
       </div>

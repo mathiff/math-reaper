@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  Printer,
   RefreshCw,
   Share2,
   Shield,
@@ -45,6 +46,7 @@ interface TeacherDashboardModalProps {
   teacherEmail: string;
   activeBookId: ReadyBookId;
   onShareConcept: (concept: ConceptItem) => void;
+  onExportConcepts?: (concepts: ConceptItem[], customTitle: string) => void;
   onOpenBattle?: () => void;
 }
 
@@ -64,6 +66,7 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
   teacherEmail,
   activeBookId,
   onShareConcept,
+  onExportConcepts,
   onOpenBattle
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'stats' | 'roster' | 'battle'>('stats');
@@ -525,10 +528,33 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
                   <span>平均答對率：{summaryStats.avgRate}%</span>
                 </div>
                 {statRows.length > 0 && (
-                  <button type="button" className="secondary-btn compact" onClick={handleExportCsv}>
-                    <Download size={14} />
-                    <span>匯出 CSV</span>
-                  </button>
+                  <div className="teacher-summary-actions">
+                    {onExportConcepts && (
+                      <button
+                        type="button"
+                        className="primary-btn compact"
+                        onClick={() => {
+                          const targetRows = statRows.slice(0, 20);
+                          const scopeTag =
+                            statsScope === 'class'
+                              ? `${selectedClassId || customClassInput || '班級'} 易錯補救`
+                              : `${selectedBookFilter === 'all' ? '全站' : BOOKS_BY_ID[selectedBookFilter].title} 易錯補救`;
+                          onExportConcepts(
+                            targetRows.map((r) => r.concept),
+                            `${scopeTag} TOP ${targetRows.length}`
+                          );
+                        }}
+                        title="將目前排行前 20 題匯出為 A4 補救小考卷或 Obsidian Markdown"
+                      >
+                        <Printer size={14} />
+                        <span>印易錯卷／MD</span>
+                      </button>
+                    )}
+                    <button type="button" className="secondary-btn compact" onClick={handleExportCsv}>
+                      <Download size={14} />
+                      <span>匯出 CSV</span>
+                    </button>
+                  </div>
                 )}
               </div>
 

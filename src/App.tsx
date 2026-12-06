@@ -6,6 +6,7 @@ import {
   HelpCircle,
   Layers,
   Moon,
+  Printer,
   RotateCcw,
   Save,
   Skull,
@@ -33,7 +34,9 @@ import { AccountModal } from './components/AccountModal';
 import { TeacherDashboardModal } from './components/TeacherDashboardModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { BattleModal } from './components/BattleModal';
+import { ExportModal } from './components/ExportModal';
 import { ExamPackId } from './data/examPacks';
+import { ExportLaunchPreset } from './utils/exportBuilder';
 import {
   clearUrlSearchParams,
   parseDeepLinkFromSearch,
@@ -85,6 +88,8 @@ export const App: React.FC = () => {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showTeacherModal, setShowTeacherModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportPreset, setExportPreset] = useState<ExportLaunchPreset | null>(null);
   const [showBattleModal, setShowBattleModal] = useState<boolean>(() =>
     Boolean(initialDeepLink?.roomCode)
   );
@@ -215,6 +220,11 @@ export const App: React.FC = () => {
     setSharePayload(payload);
   };
 
+  const handleOpenExport = (preset?: ExportLaunchPreset) => {
+    setExportPreset(preset ?? null);
+    setShowExportModal(true);
+  };
+
   const handleReset = () => {
     if (window.confirm('確定要清除所有學習進度、星號收藏與個人筆記嗎？')) {
       resetProgress();
@@ -308,6 +318,14 @@ export const App: React.FC = () => {
             )}
           </button>
           <button
+            className="icon-btn export-entry-btn"
+            onClick={() => handleOpenExport()}
+            title="列印 A4 小考卷／匯出 Obsidian Markdown 複習單"
+            aria-label="列印小考卷與匯出 Markdown"
+          >
+            <Printer size={17} />
+          </button>
+          <button
             className="icon-btn"
             onClick={() => setShowHelpModal(true)}
             title="使用說明與課堂派題指南"
@@ -371,12 +389,14 @@ export const App: React.FC = () => {
             onSelectBook={handleSelectBook}
             onStartPackQuiz={handleStartPackQuiz}
             onStartPackFlashcard={handleStartPackFlashcard}
+            onOpenExport={handleOpenExport}
           />
         )}
 
         {activeTab === 'list' && (
           <StudyListView
             key={activeBook.id}
+            bookTitle={activeBook.title}
             concepts={activeBook.concepts}
             units={activeBook.units}
             initialUnitFilter={listUnitFilter}
@@ -387,6 +407,7 @@ export const App: React.FC = () => {
             onSetMastery={setMastery}
             onSaveNote={saveNote}
             onShareConcept={handleShareConcept}
+            onOpenExport={handleOpenExport}
           />
         )}
 
@@ -423,6 +444,13 @@ export const App: React.FC = () => {
       </main>
 
       <ShareModal payload={sharePayload} onClose={() => setSharePayload(null)} />
+      <ExportModal
+        open={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        activeBookId={activeBookId}
+        preset={exportPreset}
+        getRecord={getRecord}
+      />
       <HelpModal open={showHelpModal} onClose={() => setShowHelpModal(false)} />
       <AccountModal
         open={showAccountModal}
@@ -467,6 +495,15 @@ export const App: React.FC = () => {
           onShareConcept={(concept) => {
             setShowTeacherModal(false);
             handleShareConcept(concept);
+          }}
+          onExportConcepts={(concepts, customTitle) => {
+            setShowTeacherModal(false);
+            handleOpenExport({
+              scopeKind: 'custom',
+              bookId: activeBookId,
+              customConcepts: concepts,
+              customTitle
+            });
           }}
           onOpenBattle={() => setShowBattleModal(true)}
         />
