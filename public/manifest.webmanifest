@@ -1,9 +1,56 @@
 {
+  "id": "./",
   "name": "死神數學｜108課綱高中數學觀念特訓",
   "short_name": "死神數學",
-  "description": "專為高中生打造的108課綱數學定義、定理與專有名詞背誦測驗 App",
+  "description": "專為高中生打造的 108 課綱全 10 冊數學定義、定理、公式與專有名詞背誦測驗 App，支援完整離線刷題。",
+  "lang": "zh-Hant",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0d1017",
-  "theme_color": "#0d1017"
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "categories": ["education"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "今日待斬測驗",
+      "short_name": "今日待斬",
+      "description": "立刻開始今日遺忘曲線到期觀念測驗",
+      "url": "./?tab=quiz&scope=due",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "跨冊總錯題本",
+      "short_name": "錯題重練",
+      "description": "狙擊全 10 冊不熟與曾錯觀念",
+      "url": "./?tab=quiz&scope=allweak",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
 }

@@ -119,10 +119,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
               <div className="help-tip-box">
                 <div className="help-tip-head">
                   <Save size={15} />
-                  <span>本機進度備份與 Google 雲端同步</span>
+                  <span>離線 App 安裝、本機備份與 Google 雲端同步</span>
                 </div>
                 <p>
-                  免登入即可使用，所有紀錄皆存在本機瀏覽器。點右上角「帳號」以 Google 登入可自動合併進度、跨裝置同步、自動歸班並預先累積未來排行榜數據；若從 LINE／IG 開啟，請先點右上角切換至 Chrome 或 Safari 再登入。
+                  已內建完整離線快取（PWA），加到手機主畫面後即使斷網教室或通勤也能照常刷全 10 冊（點右上角「備份」可看一鍵安裝或 iOS 加入主畫面步驟）。免登入即可使用，登入 Google 帳號則自動合併進度、跨裝置同步與自動歸班；若從 LINE／IG 開啟，請先切換至 Chrome 或 Safari 再登入。
                 </p>
               </div>
             </div>

@@ -6684,3 +6684,181 @@ textarea {
   border-color: var(--amber);
   background: var(--amber-soft);
 }
+
+
+/* ==========================================================================
+   F08：完整離線 PWA（離線提示、新版更新通知、主畫面安裝引導與安全區適配）
+   ========================================================================== */
+
+.bottom-nav {
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+}
+
+.pwa-offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--amber-soft) 92%, var(--bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+  color: var(--amber);
+  font-size: 0.77rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pwa-floating-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 45;
+  width: min(calc(100vw - 24px), 700px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  font-size: 0.82rem;
+}
+
+.pwa-floating-toast.update {
+  border-color: color-mix(in srgb, var(--indigo) 55%, var(--border));
+}
+
+.pwa-floating-toast.ready {
+  border-color: color-mix(in srgb, var(--green) 55%, var(--border));
+}
+
+.pwa-toast-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 700;
+  min-width: 0;
+}
+
+.pwa-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pwa-toast-btn {
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: none;
+  background: var(--indigo);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pwa-toast-btn:hover {
+  filter: brightness(1.08);
+}
+
+.pwa-toast-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pwa-install-box {
+  background: var(--bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--indigo) 38%, var(--border));
+  border-radius: 13px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-install-box-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.pwa-install-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.pwa-home-card {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--indigo-soft) 72%, var(--bg-card)) 0%,
+    var(--bg-card) 75%
+  );
+  border: 1px solid color-mix(in srgb, var(--indigo) 42%, var(--border));
+  border-radius: 16px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pwa-home-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.pwa-home-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pwa-home-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pwa-home-text strong {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.pwa-home-text span {
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.pwa-home-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

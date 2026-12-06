@@ -100,6 +100,10 @@ export function useStudyProgress() {
       // 忽略瀏覽器隱私模式配額錯誤
     }
     document.documentElement.setAttribute('data-theme', store.theme);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', store.theme === 'light' ? '#f4f6fb' : '#0b0e14');
+    }
   }, [store]);
 
   const getRecord = useCallback(

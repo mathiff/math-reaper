@@ -9,6 +9,7 @@ import {
   Lock,
   Printer,
   Share2,
+  Smartphone,
   Sparkles,
   Star,
   Swords,
@@ -23,6 +24,7 @@ import {
 } from '../data/examPacks';
 import { ConceptUserRecord, CurriculumData, ReadyBookId, StudyStore } from '../types';
 import { ExportLaunchPreset } from '../utils/exportBuilder';
+import { PwaStatus } from '../hooks/usePwaStatus';
 import {
   getAllDueConcepts,
   getDueConcepts,
@@ -34,6 +36,7 @@ interface UnitsViewProps {
   activeBook: ReadyBookBundle;
   curriculum: CurriculumData;
   studyStore: StudyStore;
+  pwa: PwaStatus;
   getRecord: (id: string) => ConceptUserRecord;
   totalQuizAnswered: number;
   totalQuizCorrect: number;
@@ -54,6 +57,7 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
   activeBook,
   curriculum,
   studyStore,
+  pwa,
   getRecord,
   totalQuizAnswered,
   totalQuizCorrect,
@@ -70,6 +74,7 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
   onOpenDueList
 }) => {
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
+  const [installHintDismissed, setInstallHintDismissed] = useState(false);
 
   const concepts = activeBook.concepts;
   const totalCount = concepts.length;
@@ -545,6 +550,47 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
           })}
         </div>
       </section>
+
+      {/* F08：離線 PWA 主畫面安裝快捷引導（已安裝為獨立 App 或手動關閉時自動隱藏） */}
+      {!pwa.isStandalone &&
+        !installHintDismissed &&
+        (pwa.canInstallPrompt || pwa.isIosSafari) && (
+          <section className="pwa-home-card" aria-label="安裝離線主畫面 App">
+            <div className="pwa-home-left">
+              <div className="pwa-home-icon">
+                <Smartphone size={18} />
+              </div>
+              <div className="pwa-home-text">
+                <strong>安裝為離線主畫面 App（斷網也能刷全 10 冊）</strong>
+                <span>
+                  {pwa.canInstallPrompt
+                    ? '一鍵建立專屬桌面圖示，捷運、通勤與無網路教室皆可秒開刷題。'
+                    : '點 Safari 底部「分享」→「加入主畫面」，即成專屬離線 App。'}
+                </span>
+              </div>
+            </div>
+            <div className="pwa-home-actions">
+              {pwa.canInstallPrompt && (
+                <button
+                  type="button"
+                  className="primary-btn compact"
+                  onClick={() => void pwa.promptInstall()}
+                >
+                  立即安裝
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setInstallHintDismissed(true)}
+                aria-label="暫時隱藏安裝提示"
+                title="暫時隱藏"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </section>
+        )}
 
       {/* 108 課綱條目檢視彈窗 */}
       {showCurriculumModal && (

@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Save,
   Skull,
+  Smartphone,
   Sparkles,
   Sun,
   Swords,
@@ -24,6 +25,7 @@ import { ConceptItem, QuizAnswerBatchItem, ReadyBookId, TabId } from './types';
 import { useStudyProgress } from './hooks/useStudyProgress';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useGlobalBookStats } from './hooks/useGlobalBookStats';
+import { usePwaStatus } from './hooks/usePwaStatus';
 import { UnitsView } from './components/UnitsView';
 import { StudyListView } from './components/StudyListView';
 import { QuizView } from './components/QuizView';
@@ -35,6 +37,7 @@ import { TeacherDashboardModal } from './components/TeacherDashboardModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { BattleModal } from './components/BattleModal';
 import { ExportModal } from './components/ExportModal';
+import { PwaOfflineBanner, PwaUpdateToast } from './components/PwaStatusBar';
 import { ExamPackId } from './data/examPacks';
 import { ExportLaunchPreset } from './utils/exportBuilder';
 import {
@@ -125,6 +128,7 @@ export const App: React.FC = () => {
   });
 
   const globalBookStats = useGlobalBookStats();
+  const pwa = usePwaStatus();
 
   const handleQuizComplete = (items: QuizAnswerBatchItem[], sessionMaxCombo: number) => {
     recordSessionMaxCombo(sessionMaxCombo);
@@ -403,12 +407,15 @@ export const App: React.FC = () => {
         })}
       </div>
 
+      <PwaOfflineBanner isOffline={pwa.isOffline} />
+
       <main className="app-main">
         {activeTab === 'units' && (
           <UnitsView
             activeBook={activeBook}
             curriculum={curriculumData}
             studyStore={store}
+            pwa={pwa}
             getRecord={getRecord}
             totalQuizAnswered={store.totalQuizAnswered}
             totalQuizCorrect={store.totalQuizCorrect}
@@ -557,6 +564,45 @@ export const App: React.FC = () => {
             </div>
             <div className="modal-body">
               <div className="backup-actions">
+                <div className="pwa-install-box">
+                  <div className="pwa-install-box-head">
+                    <Smartphone size={16} className="icon-indigo" />
+                    <strong>離線 App 主畫面安裝（PWA）</strong>
+                  </div>
+                  {pwa.isStandalone ? (
+                    <p className="pwa-install-desc">
+                      ✅ 目前已以獨立 App 模式運行，全 10 冊題庫與本機紀錄支援完整斷網離線刷題。
+                    </p>
+                  ) : pwa.canInstallPrompt ? (
+                    <>
+                      <p className="pwa-install-desc">
+                        安裝到手機或電腦桌面，啟動免開瀏覽器分頁，斷網教室與通勤照常刷全 10 冊！
+                      </p>
+                      <button
+                        type="button"
+                        className="secondary-btn full-width"
+                        onClick={async () => {
+                          const outcome = await pwa.promptInstall();
+                          if (outcome === 'accepted') {
+                            setBackupNotice('已送出安裝請求，稍候片刻即可從主畫面開啟《死神數學》！');
+                          }
+                        }}
+                      >
+                        <Smartphone size={15} />
+                        <span>一鍵安裝《死神數學》到主畫面</span>
+                      </button>
+                    </>
+                  ) : pwa.isIosSafari ? (
+                    <p className="pwa-install-desc">
+                      iPhone／iPad 請點 Safari 底部「<strong>分享（方框向上箭頭）</strong>」→ 選擇「<strong>加入主畫面</strong>」，即可建立專屬圖示並離線刷題。
+                    </p>
+                  ) : (
+                    <p className="pwa-install-desc">
+                      本機離線快取已啟用。可使用瀏覽器網址列或選單的「<strong>安裝應用程式 / 加入主畫面</strong>」建立桌面圖示。
+                    </p>
+                  )}
+                </div>
+
                 <button className="primary-btn full-width" onClick={handleDownloadBackup}>
                   <Download size={16} />
                   <span>匯出學習紀錄（下載 .json 備份檔）</span>
@@ -585,6 +631,8 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PwaUpdateToast pwa={pwa} />
 
       <nav className="bottom-nav" aria-label="主導覽列">
         <button
