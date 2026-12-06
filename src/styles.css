@@ -6456,3 +6456,231 @@ textarea {
     page-break-inside: avoid !important;
   }
 }
+
+
+/* ==========================================================================
+   F07：SRS 間隔重複（遺忘曲線・今日待斬）＋每日連勝打卡
+   ========================================================================== */
+
+.srs-hub-grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.28fr;
+  gap: 12px;
+}
+
+@media (max-width: 620px) {
+  .srs-hub-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.srs-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow);
+}
+
+.srs-card.streak-card.checked {
+  border-color: color-mix(in srgb, var(--amber) 50%, var(--border));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--amber-soft) 65%, var(--bg-card)) 0%,
+    var(--bg-card) 70%
+  );
+}
+
+.srs-card.due-card.has-due {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent-soft) 65%, var(--bg-card)) 0%,
+    var(--bg-card) 72%
+  );
+}
+
+.srs-card.due-card.cleared {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--border));
+}
+
+.srs-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.srs-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.srs-status-chip {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.srs-status-chip.done {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.srs-status-chip.warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.srs-status-chip.idle {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.srs-curve-hint {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.streak-main-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.streak-big-num,
+.due-big-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.streak-big-num strong {
+  font-size: 1.65rem;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--amber);
+}
+
+.due-big-num strong {
+  font-size: 1.65rem;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.streak-big-num span,
+.due-big-num span {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.streak-best {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.daily-goal-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.daily-goal-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.mini-progress-fill.streak-fill {
+  background: linear-gradient(90deg, var(--amber), #fb923c, var(--green));
+}
+
+.due-main-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.due-cleared-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
+  color: var(--green);
+}
+
+.due-sub-note {
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.due-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.due-actions .chip-action {
+  flex: 1 1 auto;
+  min-width: fit-content;
+}
+
+.due-actions .chip-action:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* SRS 狀態小徽章（背誦清單 & 閃卡） */
+.srs-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.srs-pill.tone-due {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.srs-pill.tone-soon {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.srs-pill.tone-later {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+/* 測驗設定頁今日待斬膠囊 */
+.pack-pill.srs-due-pill {
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}
+
+.pack-pill.srs-due-pill.active {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}

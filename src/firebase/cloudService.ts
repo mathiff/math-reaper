@@ -113,6 +113,26 @@ export async function syncUserProfileOnSignIn(
   const prevStats = existingProfile?.stats;
   const sameWeek = prevStats?.weekKey === currentWeek;
 
+  // 合併本機與既有雲端 profile 的每日連勝狀態（支援舊帳號已累積的連勝回寫本機）
+  const localStreakDate = mergedStore.lastStudyDate ?? '';
+  const profileStreakDate = prevStats?.lastStudyDate ?? '';
+  const mergedLastStudyDate =
+    localStreakDate || profileStreakDate
+      ? localStreakDate >= profileStreakDate
+        ? localStreakDate
+        : profileStreakDate
+      : null;
+  const mergedStreakDays =
+    localStreakDate === profileStreakDate
+      ? Math.max(mergedStore.streakDays ?? 0, prevStats?.streakDays ?? 0)
+      : localStreakDate > profileStreakDate
+        ? (mergedStore.streakDays ?? 0)
+        : (prevStats?.streakDays ?? 0);
+
+  mergedStore.streakDays = mergedStreakDays;
+  mergedStore.bestStreakDays = Math.max(mergedStore.bestStreakDays ?? 0, mergedStreakDays);
+  mergedStore.lastStudyDate = mergedLastStudyDate;
+
   const nextProfile: UserCloudProfile = {
     uid,
     email,
@@ -138,8 +158,8 @@ export async function syncUserProfileOnSignIn(
       weeklyCorrect: sameWeek ? (prevStats?.weeklyCorrect ?? 0) : 0,
       weeklyAnswered: sameWeek ? (prevStats?.weeklyAnswered ?? 0) : 0,
       weekKey: currentWeek,
-      streakDays: prevStats?.streakDays ?? 0,
-      lastStudyDate: prevStats?.lastStudyDate ?? null
+      streakDays: mergedStreakDays,
+      lastStudyDate: mergedLastStudyDate
     },
     competitive: {
       ...DEFAULT_COMPETITIVE_META,
@@ -178,6 +198,17 @@ export async function saveProgressToCloud(
   const masteredCount = countMasteredConcepts(store.records);
   const sameWeek = profile.stats.weekKey === currentWeek;
 
+  const localDate = store.lastStudyDate ?? '';
+  const profileDate = profile.stats.lastStudyDate ?? '';
+  const nextLastStudyDate =
+    localDate || profileDate ? (localDate >= profileDate ? localDate : profileDate) : null;
+  const nextStreakDays =
+    localDate === profileDate
+      ? Math.max(store.streakDays ?? 0, profile.stats.streakDays)
+      : localDate > profileDate
+        ? (store.streakDays ?? 0)
+        : profile.stats.streakDays;
+
   const nextProfile: UserCloudProfile = {
     ...profile,
     stats: {
@@ -188,7 +219,9 @@ export async function saveProgressToCloud(
       maxCombo: Math.max(store.maxCombo ?? 0, profile.stats.maxCombo),
       weeklyCorrect: sameWeek ? profile.stats.weeklyCorrect : 0,
       weeklyAnswered: sameWeek ? profile.stats.weeklyAnswered : 0,
-      weekKey: currentWeek
+      weekKey: currentWeek,
+      streakDays: nextStreakDays,
+      lastStudyDate: nextLastStudyDate
     },
     progressUpdatedAt: nowIso,
     updatedAt: nowIso

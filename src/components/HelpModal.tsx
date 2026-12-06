@@ -109,10 +109,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <span className="help-step-icon">
                     <Sparkles size={16} />
                   </span>
-                  <strong>4. 閃卡快刷｜通勤碎片時間反覆刷</strong>
+                  <strong>4. 閃卡快刷＆遺忘曲線每日連勝</strong>
                 </div>
                 <p>
-                  點擊卡片即可翻面，並可自由切換「看名想定義／看式猜名稱」或洗牌，用底部按鈕快速標記「不熟，再練」或「已斬獲」。
+                  手機單手左右滑動（電腦可用 <code>Space</code> 翻面、<code>←/→</code> 評分）快速標記熟悉度。系統會依 <strong>1 → 3 → 7 → 14 → 30 天</strong> 記憶曲線自動排定下次複習日，每天打開「單元庫」即可透過「<strong>今日待斬</strong>」清掉即將忘記的觀念並延續每日打卡連勝！
                 </p>
               </div>
 

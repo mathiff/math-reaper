@@ -98,6 +98,12 @@ export interface ConceptUserRecord {
   correctCount: number;
   note: string;
   lastReviewed?: string;
+  /** F07 SRS 記憶盒子階數（0=待複習, 1=1天, 2=3天, 3=7天, 4=14天, 5=30天） */
+  srsBox?: number;
+  /** F07 下次複習到期日（本機 YYYY-MM-DD） */
+  nextReviewDate?: string;
+  /** F07 連續成功回憶次數 */
+  srsReps?: number;
 }
 
 export interface StudyStore {
@@ -107,6 +113,16 @@ export interface StudyStore {
   totalQuizCorrect: number;
   /** 歷史最高單場連斬（為 F11 排行榜預留並於本機同步記錄） */
   maxCombo?: number;
+  /** F07 每日連續打卡天數 */
+  streakDays?: number;
+  /** F07 歷史最長連勝天數 */
+  bestStreakDays?: number;
+  /** F07 最後一次打卡學習日（本機 YYYY-MM-DD） */
+  lastStudyDate?: string | null;
+  /** F07 今日學習統計日期鍵（本機 YYYY-MM-DD） */
+  dailyStudyDate?: string;
+  /** F07 今日已複習／作答次數 */
+  dailyReviewedCount?: number;
   /** 最後本機更新時間戳（供雲端合併參考） */
   updatedAt?: string;
 }

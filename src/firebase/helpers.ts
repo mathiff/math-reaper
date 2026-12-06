@@ -160,15 +160,63 @@ export function mergeStudyStores(local: StudyStore, remote: Partial<StudyStore> 
       note = rTime > lTime ? r.note : l.note;
     }
 
-    mergedRecords[key] = {
+    const preferRemoteSrs =
+      (!l.nextReviewDate && Boolean(r.nextReviewDate)) ||
+      (Boolean(r.nextReviewDate) && rTime > lTime);
+    const pickedSrsBox = preferRemoteSrs ? r.srsBox : l.srsBox ?? r.srsBox;
+    const pickedNextReview = preferRemoteSrs
+      ? r.nextReviewDate
+      : l.nextReviewDate ?? r.nextReviewDate;
+    const pickedSrsReps = preferRemoteSrs ? r.srsReps : l.srsReps ?? r.srsReps;
+
+    const mergedRec: ConceptUserRecord = {
       starred: Boolean(l.starred || r.starred),
       mastery,
       wrongCount: Math.max(l.wrongCount ?? 0, r.wrongCount ?? 0),
       correctCount: Math.max(l.correctCount ?? 0, r.correctCount ?? 0),
-      note,
-      lastReviewed: pickNewerIso(l.lastReviewed, r.lastReviewed)
+      note
     };
+    const newerIso = pickNewerIso(l.lastReviewed, r.lastReviewed);
+    if (newerIso) mergedRec.lastReviewed = newerIso;
+    if (typeof pickedSrsBox === 'number') mergedRec.srsBox = pickedSrsBox;
+    if (typeof pickedNextReview === 'string') mergedRec.nextReviewDate = pickedNextReview;
+    if (typeof pickedSrsReps === 'number') mergedRec.srsReps = pickedSrsReps;
+
+    mergedRecords[key] = mergedRec;
   }
+
+  const lDate = local.lastStudyDate ?? '';
+  const rDate = remote.lastStudyDate ?? '';
+  let mergedLastStudyDate: string | null = null;
+  let mergedStreakDays = 0;
+  if (lDate && rDate) {
+    if (lDate === rDate) {
+      mergedLastStudyDate = lDate;
+      mergedStreakDays = Math.max(local.streakDays ?? 0, remote.streakDays ?? 0);
+    } else if (lDate > rDate) {
+      mergedLastStudyDate = lDate;
+      mergedStreakDays = local.streakDays ?? 0;
+    } else {
+      mergedLastStudyDate = rDate;
+      mergedStreakDays = remote.streakDays ?? 0;
+    }
+  } else if (lDate) {
+    mergedLastStudyDate = lDate;
+    mergedStreakDays = local.streakDays ?? 0;
+  } else if (rDate) {
+    mergedLastStudyDate = rDate;
+    mergedStreakDays = remote.streakDays ?? 0;
+  }
+
+  const lDailyDate = local.dailyStudyDate ?? '';
+  const rDailyDate = remote.dailyStudyDate ?? '';
+  const mergedDailyStudyDate = lDailyDate >= rDailyDate ? lDailyDate : rDailyDate;
+  const mergedDailyReviewedCount =
+    lDailyDate && lDailyDate === rDailyDate
+      ? Math.max(local.dailyReviewedCount ?? 0, remote.dailyReviewedCount ?? 0)
+      : lDailyDate >= rDailyDate
+        ? (local.dailyReviewedCount ?? 0)
+        : (remote.dailyReviewedCount ?? 0);
 
   return {
     records: mergedRecords,
@@ -176,6 +224,15 @@ export function mergeStudyStores(local: StudyStore, remote: Partial<StudyStore> 
     totalQuizAnswered: Math.max(local.totalQuizAnswered ?? 0, remote.totalQuizAnswered ?? 0),
     totalQuizCorrect: Math.max(local.totalQuizCorrect ?? 0, remote.totalQuizCorrect ?? 0),
     maxCombo: Math.max(local.maxCombo ?? 0, remote.maxCombo ?? 0),
+    streakDays: mergedStreakDays,
+    bestStreakDays: Math.max(
+      local.bestStreakDays ?? 0,
+      remote.bestStreakDays ?? 0,
+      mergedStreakDays
+    ),
+    lastStudyDate: mergedLastStudyDate,
+    dailyStudyDate: mergedDailyStudyDate,
+    dailyReviewedCount: mergedDailyReviewedCount,
     updatedAt: new Date().toISOString()
   };
 }

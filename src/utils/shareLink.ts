@@ -2,7 +2,7 @@ import { allConcepts, BOOKS_BY_ID } from '../data/books';
 import { EXAM_PACKS_BY_ID, ExamPackId, isExamPackId } from '../data/examPacks';
 import { ConceptItem, QuizChallengeMode, QuizMode, ReadyBookId, TabId } from '../types';
 
-export type QuizScopeKind = 'units' | 'weak' | 'starred' | 'pack' | 'allWeak';
+export type QuizScopeKind = 'units' | 'weak' | 'starred' | 'pack' | 'allWeak' | 'due' | 'bookDue';
 
 export interface QuizLaunchConfig {
   token: number;
@@ -127,13 +127,20 @@ export function buildQuizShareUrl(params: {
   } else if (params.scopeKind === 'allWeak') {
     sp.set('tab', 'quiz');
     sp.set('scope', 'allweak');
+  } else if (params.scopeKind === 'due') {
+    sp.set('tab', 'quiz');
+    sp.set('scope', 'due');
   } else {
     sp.set('book', params.bookId);
     sp.set('tab', 'quiz');
   }
 
-  if (params.scopeKind === 'weak' || params.scopeKind === 'starred') {
-    sp.set('scope', params.scopeKind);
+  if (
+    params.scopeKind === 'weak' ||
+    params.scopeKind === 'starred' ||
+    params.scopeKind === 'bookDue'
+  ) {
+    sp.set('scope', params.scopeKind.toLowerCase());
   } else if (params.scopeKind === 'units') {
     const validSorted = [...new Set(params.selectedUnits)]
       .filter((n) => allUnitNums.includes(n))
@@ -266,9 +273,11 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
   };
   const parseAuto = () => rawAuto === '1' || rawAuto?.toLowerCase() === 'true';
 
-  // 2. 跨冊大考範圍（學測數 A／數 B、分科選修）與跨冊總錯題本
-  const isAllWeak = rawScope?.toLowerCase() === 'allweak';
-  if (isExamPackId(rawPack) || isAllWeak) {
+  // 2. 跨冊大考範圍（學測數 A／數 B、分科選修）、跨冊總錯題本與今日待斬
+  const lowerScope = rawScope?.toLowerCase();
+  const isAllWeak = lowerScope === 'allweak';
+  const isAllDue = lowerScope === 'due';
+  if (isExamPackId(rawPack) || isAllWeak || isAllDue) {
     const fallbackBook: ReadyBookId =
       rawBook && rawBook in BOOKS_BY_ID
         ? (rawBook as ReadyBookId)
@@ -276,7 +285,11 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
           ? EXAM_PACKS_BY_ID[rawPack].bookIds[0]
           : 'math2';
     const packTab = rawTab === 'flashcard' ? 'flashcard' : 'quiz';
-    const packScope = isExamPackId(rawPack) ? `pack-${rawPack}` : 'allWeak';
+    const packScope = isExamPackId(rawPack)
+      ? `pack-${rawPack}`
+      : isAllDue
+        ? 'due'
+        : 'allWeak';
     if (packTab === 'flashcard') {
       return { bookId: fallbackBook, tab: 'flashcard', flashcardScope: packScope };
     }
@@ -285,7 +298,7 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
       tab: 'quiz',
       quizConfig: {
         token: Date.now(),
-        scopeKind: isExamPackId(rawPack) ? 'pack' : 'allWeak',
+        scopeKind: isExamPackId(rawPack) ? 'pack' : isAllDue ? 'due' : 'allWeak',
         packId: isExamPackId(rawPack) ? rawPack : undefined,
         mode: parseMode(),
         challenge: parseChallenge(),
@@ -310,8 +323,14 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
   }
 
   if (tab === 'quiz') {
-    const scopeKind: 'units' | 'weak' | 'starred' =
-      rawScope === 'weak' || rawScope === 'starred' ? rawScope : 'units';
+    const scopeKind: 'units' | 'weak' | 'starred' | 'bookDue' =
+      lowerScope === 'weak'
+        ? 'weak'
+        : lowerScope === 'starred'
+          ? 'starred'
+          : lowerScope === 'bookdue'
+            ? 'bookDue'
+            : 'units';
 
     let units: number[] | undefined;
     const unitSource = rawUnits || rawUnit;

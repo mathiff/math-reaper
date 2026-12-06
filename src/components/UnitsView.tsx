@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   Flame,
@@ -20,12 +21,19 @@ import {
   getAllWeakConcepts,
   getPackConcepts
 } from '../data/examPacks';
-import { ConceptUserRecord, CurriculumData, ReadyBookId } from '../types';
+import { ConceptUserRecord, CurriculumData, ReadyBookId, StudyStore } from '../types';
 import { ExportLaunchPreset } from '../utils/exportBuilder';
+import {
+  getAllDueConcepts,
+  getDueConcepts,
+  getStreakStatus,
+  getUpcomingDueCounts
+} from '../utils/srsEngine';
 
 interface UnitsViewProps {
   activeBook: ReadyBookBundle;
   curriculum: CurriculumData;
+  studyStore: StudyStore;
   getRecord: (id: string) => ConceptUserRecord;
   totalQuizAnswered: number;
   totalQuizCorrect: number;
@@ -37,11 +45,15 @@ interface UnitsViewProps {
   onStartPackQuiz: (target: ExamPackId | 'allWeak') => void;
   onStartPackFlashcard: (scope: string) => void;
   onOpenExport: (preset?: ExportLaunchPreset) => void;
+  onStartDueQuiz: (scope: 'due' | 'bookDue') => void;
+  onStartDueFlashcard: (scope: 'due' | 'bookDue') => void;
+  onOpenDueList: () => void;
 }
 
 export const UnitsView: React.FC<UnitsViewProps> = ({
   activeBook,
   curriculum,
+  studyStore,
   getRecord,
   totalQuizAnswered,
   totalQuizCorrect,
@@ -52,7 +64,10 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
   onSelectBook,
   onStartPackQuiz,
   onStartPackFlashcard,
-  onOpenExport
+  onOpenExport,
+  onStartDueQuiz,
+  onStartDueFlashcard,
+  onOpenDueList
 }) => {
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
 
@@ -75,6 +90,17 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
     ? Math.round((overallMastered / allConcepts.length) * 100)
     : 0;
   const allWeakCount = getAllWeakConcepts(getRecord).length;
+  const allDueConcepts = useMemo(() => getAllDueConcepts(getRecord), [getRecord]);
+  const bookDueConcepts = useMemo(
+    () => getDueConcepts(concepts, getRecord),
+    [concepts, getRecord]
+  );
+  const upcomingDue = useMemo(
+    () => getUpcomingDueCounts(allConcepts, getRecord),
+    [getRecord]
+  );
+  const streak = useMemo(() => getStreakStatus(studyStore), [studyStore]);
+  const dailyPct = Math.min(100, Math.round((streak.dailyReviewedCount / streak.dailyGoal) * 100));
 
   const activeBookCurriculumEntries = useMemo(() => {
     const codeSet = new Set<string>();
@@ -170,6 +196,128 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
             <Sparkles size={17} />
             <span>隨機閃卡快刷</span>
           </button>
+        </div>
+      </section>
+
+      {/* F07：每日連勝打卡 ＋ SRS 遺忘曲線今日待斬 */}
+      <section className="srs-hub-grid" aria-label="每日連勝與今日待斬複習">
+        <div className={`srs-card streak-card ${streak.studiedToday ? 'checked' : ''}`}>
+          <div className="srs-card-top">
+            <span className="srs-kicker">
+              <Flame size={14} className={streak.studiedToday ? 'icon-amber' : 'muted-icon'} />
+              <span>每日連勝打卡</span>
+            </span>
+            <span
+              className={`srs-status-chip ${
+                streak.studiedToday ? 'done' : streak.needsTodayCheckIn ? 'warn' : 'idle'
+              }`}
+            >
+              {streak.studiedToday
+                ? '今日已打卡 ✓'
+                : streak.needsTodayCheckIn
+                  ? '今日練 1 則續命'
+                  : '等待今日起跑'}
+            </span>
+          </div>
+          <div className="streak-main-row">
+            <div className="streak-big-num">
+              <strong>{streak.currentStreak}</strong>
+              <span>天連續收割</span>
+            </div>
+            <div className="streak-best">歷史最長：{streak.bestStreak} 天</div>
+          </div>
+          <div className="daily-goal-wrap">
+            <div className="daily-goal-meta">
+              <span>今日已練 {streak.dailyReviewedCount} 則</span>
+              <span>目標 {streak.dailyGoal} 則</span>
+            </div>
+            <div className="mini-progress-track">
+              <div className="mini-progress-fill streak-fill" style={{ width: `${dailyPct}%` }} />
+            </div>
+          </div>
+        </div>
+
+        <div className={`srs-card due-card ${allDueConcepts.length > 0 ? 'has-due' : 'cleared'}`}>
+          <div className="srs-card-top">
+            <span className="srs-kicker">
+              <CalendarClock
+                size={14}
+                className={allDueConcepts.length > 0 ? 'icon-red' : 'icon-green'}
+              />
+              <span>遺忘曲線・今日待斬</span>
+            </span>
+            <span className="srs-curve-hint">1→3→7→14→30 天</span>
+          </div>
+
+          <div className="due-main-row">
+            {allDueConcepts.length > 0 ? (
+              <>
+                <div className="due-big-num">
+                  <strong>{allDueConcepts.length}</strong>
+                  <span>則觀念到期</span>
+                </div>
+                <span className="due-sub-note">
+                  含本冊 {bookDueConcepts.length} 則・明天預計 {upcomingDue.tomorrowCount} 則
+                </span>
+              </>
+            ) : (
+              <>
+                <div className="due-cleared-title">
+                  <CheckCircle2 size={18} className="icon-green" />
+                  <strong>今日待斬已清空！</strong>
+                </div>
+                <span className="due-sub-note">
+                  明天到期 {upcomingDue.tomorrowCount} 則・未來 7 天共 {upcomingDue.weekCount} 則
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="due-actions">
+            <button
+              type="button"
+              className="chip-action accent"
+              disabled={allDueConcepts.length === 0}
+              onClick={() => onStartDueQuiz('due')}
+            >
+              <Swords size={13} />
+              <span>今日待斬測驗</span>
+            </button>
+            <button
+              type="button"
+              className="chip-action"
+              disabled={allDueConcepts.length === 0}
+              onClick={() => onStartDueFlashcard('due')}
+            >
+              <Sparkles size={13} />
+              <span>待斬閃卡</span>
+            </button>
+            <button
+              type="button"
+              className="chip-action"
+              disabled={bookDueConcepts.length === 0}
+              onClick={onOpenDueList}
+              title="於背誦清單檢視本冊今日到期觀念"
+            >
+              <BookOpen size={13} />
+              <span>本冊清單 ({bookDueConcepts.length})</span>
+            </button>
+            <button
+              type="button"
+              className="chip-action"
+              disabled={allDueConcepts.length === 0}
+              onClick={() =>
+                onOpenExport({
+                  scopeKind: 'due',
+                  bookId: activeBook.id
+                })
+              }
+              title="將今日到期觀念印成 A4 小考卷或匯出 Obsidian Markdown"
+            >
+              <Printer size={13} />
+              <span>印卷</span>
+            </button>
+          </div>
         </div>
       </section>
 

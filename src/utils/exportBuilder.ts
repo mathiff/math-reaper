@@ -9,9 +9,11 @@ import {
 import { ConceptItem, ConceptUserRecord, ReadyBookId } from '../types';
 import { seededShuffle } from './battleQuestionBuilder';
 import { buildQuizShareUrl, formatUnitNumbersCompact } from './shareLink';
+import { getAllDueConcepts } from './srsEngine';
 
 export type ExportScopeKind =
   | 'units'
+  | 'due'
   | 'weak'
   | 'allWeak'
   | 'starred'
@@ -125,6 +127,20 @@ export function resolveExportConcepts(
     defaultSubtitle = `共 ${baseList.length} 則精選觀念`;
     fileSlug = `custom-${baseList.length}`;
     shareUrl = null;
+  } else if (config.scopeKind === 'due') {
+    baseList = getAllDueConcepts(getRecord);
+    scopeLabel = '今日待斬（SRS 遺忘曲線到期）';
+    defaultTitle = '死神數學｜今日待斬遺忘曲線小考';
+    defaultSubtitle = '依 1→3→7→14→30 天記憶曲線自動排程之今日到期觀念';
+    fileSlug = 'srs-due';
+    shareUrl = buildQuizShareUrl({
+      bookId: book.id,
+      scopeKind: 'due',
+      selectedUnits: [],
+      mode: 'mixed',
+      questionCount: Math.min(20, Math.max(5, baseList.length || 10)),
+      autostart: false
+    });
   } else if (config.scopeKind === 'allWeak') {
     baseList = getAllWeakConcepts(getRecord);
     scopeLabel = '全 10 冊跨冊總錯題本';

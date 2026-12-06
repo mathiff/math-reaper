@@ -28,12 +28,16 @@ import {
 } from '../types';
 import { MathFormula, MathText } from './MathText';
 import { ExportLaunchPreset } from '../utils/exportBuilder';
+import { formatSrsBadge, isConceptDueForReview } from '../utils/srsEngine';
+
+export type StudyListStatusFilter = 'all' | 'starred' | 'weak' | 'new' | 'due';
 
 interface StudyListViewProps {
   bookTitle: string;
   concepts: ConceptItem[];
   units: BookUnitMeta[];
   initialUnitFilter: number | 'all';
+  initialStatusFilter?: StudyListStatusFilter;
   focusConceptId?: string | null;
   onClearFocusConcept?: () => void;
   getRecord: (id: string) => ConceptUserRecord;
@@ -59,6 +63,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
   concepts,
   units,
   initialUnitFilter,
+  initialStatusFilter = 'all',
   focusConceptId,
   onClearFocusConcept,
   getRecord,
@@ -70,7 +75,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
 }) => {
   const [unitFilter, setUnitFilter] = useState<number | 'all'>(initialUnitFilter);
   const [categoryFilter, setCategoryFilter] = useState<'全部' | ConceptCategory>('全部');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'starred' | 'weak' | 'new'>('all');
+  const [statusFilter, setStatusFilter] = useState<StudyListStatusFilter>(initialStatusFilter);
   const [maskMode, setMaskMode] = useState<MaskMode>('none');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(focusConceptId ?? null);
@@ -91,10 +96,14 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
     }, 1500);
   };
 
-  // 當使用者從單元庫切換不同單元進入時同步篩選
+  // 當使用者從單元庫切換不同單元或點擊「今日待斬清單」進入時同步篩選
   useEffect(() => {
     setUnitFilter(initialUnitFilter);
   }, [initialUnitFilter]);
+
+  useEffect(() => {
+    setStatusFilter(initialStatusFilter);
+  }, [initialStatusFilter]);
 
   // 透過分享連結直達單一觀念時：自動展開並捲動定位
   useEffect(() => {
@@ -124,6 +133,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
         if (categoryFilter !== '全部' && item.category !== categoryFilter) return false;
 
         const rec = getRecord(item.id);
+        if (statusFilter === 'due' && !isConceptDueForReview(rec)) return false;
         if (statusFilter === 'starred' && !rec.starred) return false;
         if (statusFilter === 'weak' && rec.mastery !== 'learning' && rec.wrongCount === 0) {
           return false;
@@ -249,6 +259,12 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
             全部 ({filteredConcepts.length})
           </button>
           <button
+            className={`mini-tab ${statusFilter === 'due' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('due')}
+          >
+            ⏰ 今日待斬
+          </button>
+          <button
             className={`mini-tab ${statusFilter === 'starred' ? 'active' : ''}`}
             onClick={() => setStatusFilter('starred')}
           >
@@ -276,7 +292,8 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
                 parts.push(`U${String(unitFilter).padStart(2, '0')}`);
               }
               if (categoryFilter !== '全部') parts.push(categoryFilter);
-              if (statusFilter === 'starred') parts.push('星號收藏');
+              if (statusFilter === 'due') parts.push('今日待斬');
+              else if (statusFilter === 'starred') parts.push('星號收藏');
               else if (statusFilter === 'weak') parts.push('不熟錯題');
               else if (statusFilter === 'new') parts.push('未學習');
               if (searchQuery.trim()) parts.push(`「${searchQuery.trim()}」`);
@@ -368,6 +385,12 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
                       {copiedId === item.id ? <Check size={11} /> : <Copy size={11} />}
                     </button>
                     {item.importance === 3 && <span className="hot-tag">必考</span>}
+                    {(() => {
+                      const srsBadge = formatSrsBadge(rec);
+                      return srsBadge.tone !== 'none' ? (
+                        <span className={`srs-pill tone-${srsBadge.tone}`}>{srsBadge.label}</span>
+                      ) : null;
+                    })()}
                     {rec.wrongCount > 0 && (
                       <span className="wrong-tag">曾錯 {rec.wrongCount} 次</span>
                     )}

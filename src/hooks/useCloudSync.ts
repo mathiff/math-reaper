@@ -93,7 +93,9 @@ export function useCloudSync({
     records: store.records,
     a: store.totalQuizAnswered,
     c: store.totalQuizCorrect,
-    m: store.maxCombo ?? 0
+    m: store.maxCombo ?? 0,
+    s: store.streakDays ?? 0,
+    d: store.lastStudyDate ?? ''
   });
 
   useEffect(() => {

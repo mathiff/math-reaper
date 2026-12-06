@@ -57,6 +57,7 @@ import {
   getPackConcepts,
   isWeakRecord
 } from '../data/examPacks';
+import { getAllDueConcepts, getDueConcepts } from '../utils/srsEngine';
 import { MathFormula, MathText } from './MathText';
 
 const TIMED_SECONDS = 15;
@@ -255,6 +256,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   ): ConceptItem[] => {
     if (scope === 'pack') return getPackConcepts(packId);
     if (scope === 'allWeak') return getAllWeakConcepts(getRecord);
+    if (scope === 'due') return getAllDueConcepts(getRecord);
+    if (scope === 'bookDue') return getDueConcepts(concepts, getRecord);
     return concepts.filter((c) => {
       if (scope === 'starred') return getRecord(c.id).starred;
       if (scope === 'weak') return isWeakRecord(getRecord(c.id));
@@ -262,18 +265,25 @@ export const QuizView: React.FC<QuizViewProps> = ({
     });
   };
 
-  // 誘答選項一律取自同一冊，跨冊抽考時也不會出現他冊名詞
-  const buildQuestions = (pool: ConceptItem[], quizMode: QuizMode, count: number) =>
-    shuffle(pool)
-      .slice(0, Math.min(count, pool.length))
-      .map((c, idx) =>
-        buildQuestionForConcept(
-          c,
-          quizMode,
-          BOOKS_BY_ID[c.bookId as ReadyBookId]?.concepts ?? concepts,
-          idx
-        )
-      );
+  // 誘答選項一律取自同一冊，跨冊抽考時也不會出現他冊名詞；SRS 到期模式優先挑逾期最久題再洗牌
+  const buildQuestions = (
+    pool: ConceptItem[],
+    quizMode: QuizMode,
+    count: number,
+    preservePriority = false
+  ) => {
+    const picked = preservePriority
+      ? shuffle(pool.slice(0, Math.min(count, pool.length)))
+      : shuffle(pool).slice(0, Math.min(count, pool.length));
+    return picked.map((c, idx) =>
+      buildQuestionForConcept(
+        c,
+        quizMode,
+        BOOKS_BY_ID[c.bookId as ReadyBookId]?.concepts ?? concepts,
+        idx
+      )
+    );
+  };
 
   useEffect(() => {
     if (!launchConfig) return;
@@ -298,7 +308,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
     if (launchConfig.autostart) {
       const pool = resolvePool(nextScope, nextUnits, nextPack);
       if (pool.length > 0) {
-        const built = buildQuestions(pool, nextMode, nextCount);
+        const built = buildQuestions(
+          pool,
+          nextMode,
+          nextCount,
+          nextScope === 'due' || nextScope === 'bookDue'
+        );
         reportedCountRef.current = 0;
         lastTickSecRef.current = null;
         ensureGlobalBookStats?.(
@@ -344,7 +359,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const startQuiz = (customPool?: ConceptItem[]) => {
     const source = customPool ?? scopedPool;
     if (source.length === 0) return;
-    const built = buildQuestions(source, mode, questionCount);
+    const built = buildQuestions(
+      source,
+      mode,
+      questionCount,
+      !customPool && (scopeKind === 'due' || scopeKind === 'bookDue')
+    );
     reportedCountRef.current = 0;
     lastTickSecRef.current = null;
     ensureGlobalBookStats?.(
@@ -472,6 +492,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
     const weakCount = concepts.filter((c) => isWeakRecord(getRecord(c.id))).length;
     const starredCount = concepts.filter((c) => getRecord(c.id).starred).length;
     const allWeakCount = getAllWeakConcepts(getRecord).length;
+    const allDueCount = getAllDueConcepts(getRecord).length;
+    const bookDueCount = getDueConcepts(concepts, getRecord).length;
 
     return (
       <div className="view-container">
@@ -537,6 +559,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
               })}
               <button
                 type="button"
+                className={`pack-pill srs-due-pill ${scopeKind === 'due' ? 'active' : ''}`}
+                onClick={() => setScopeKind('due')}
+              >
+                <strong>⏰ 今日待斬（遺忘曲線）</strong>
+                <span>全 10 冊到期複習・{allDueCount} 則</span>
+              </button>
+              <button
+                type="button"
                 className={`pack-pill danger ${scopeKind === 'allWeak' ? 'active' : ''}`}
                 onClick={() => setScopeKind('allWeak')}
               >
@@ -573,6 +603,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   </button>
                 );
               })}
+              <button
+                className={`choice-pill ${scopeKind === 'bookDue' ? 'active' : ''}`}
+                onClick={() => setScopeKind('bookDue')}
+              >
+                ⏰ 今日待斬 ({bookDueCount})
+              </button>
               <button
                 className={`choice-pill ${scopeKind === 'weak' ? 'active' : ''}`}
                 onClick={() => setScopeKind('weak')}

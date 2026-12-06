@@ -71,6 +71,9 @@ export const App: React.FC = () => {
   const [listUnitFilter, setListUnitFilter] = useState<number | 'all'>(
     () => initialDeepLink?.listUnitFilter ?? 'all'
   );
+  const [listStatusFilter, setListStatusFilter] = useState<
+    'all' | 'starred' | 'weak' | 'new' | 'due'
+  >('all');
   const [flashcardScope, setFlashcardScope] = useState<string>(() => {
     if (initialDeepLink?.flashcardScope) return initialDeepLink.flashcardScope;
     const f = initialDeepLink?.flashcardUnitFilter;
@@ -155,7 +158,33 @@ export const App: React.FC = () => {
     clearUrlSearchParams();
     setFocusConceptId(null);
     setListUnitFilter(unitNumber);
+    setListStatusFilter('all');
     setActiveTab('list');
+  };
+
+  const handleOpenDueList = () => {
+    clearUrlSearchParams();
+    setFocusConceptId(null);
+    setListUnitFilter('all');
+    setListStatusFilter('due');
+    setActiveTab('list');
+  };
+
+  const handleStartDueQuiz = (scope: 'due' | 'bookDue') => {
+    clearUrlSearchParams();
+    setQuizLaunchConfig({
+      token: Date.now(),
+      scopeKind: scope,
+      count: 15,
+      autostart: false
+    });
+    setActiveTab('quiz');
+  };
+
+  const handleStartDueFlashcard = (scope: 'due' | 'bookDue') => {
+    clearUrlSearchParams();
+    setFlashcardScope(scope);
+    setActiveTab('flashcard');
   };
 
   const handleStartUnitQuiz = (scope: string) => {
@@ -379,6 +408,7 @@ export const App: React.FC = () => {
           <UnitsView
             activeBook={activeBook}
             curriculum={curriculumData}
+            studyStore={store}
             getRecord={getRecord}
             totalQuizAnswered={store.totalQuizAnswered}
             totalQuizCorrect={store.totalQuizCorrect}
@@ -390,6 +420,9 @@ export const App: React.FC = () => {
             onStartPackQuiz={handleStartPackQuiz}
             onStartPackFlashcard={handleStartPackFlashcard}
             onOpenExport={handleOpenExport}
+            onStartDueQuiz={handleStartDueQuiz}
+            onStartDueFlashcard={handleStartDueFlashcard}
+            onOpenDueList={handleOpenDueList}
           />
         )}
 
@@ -400,6 +433,7 @@ export const App: React.FC = () => {
             concepts={activeBook.concepts}
             units={activeBook.units}
             initialUnitFilter={listUnitFilter}
+            initialStatusFilter={listStatusFilter}
             focusConceptId={focusConceptId}
             onClearFocusConcept={() => setFocusConceptId(null)}
             getRecord={getRecord}

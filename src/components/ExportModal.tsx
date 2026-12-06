@@ -111,6 +111,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         setPackId(preset.packId);
       }
       if (
+        preset.scopeKind === 'due' ||
         preset.scopeKind === 'weak' ||
         preset.scopeKind === 'allWeak' ||
         preset.scopeKind === 'starred' ||
@@ -367,6 +368,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onClick={() => setScopeKind('units')}
                 >
                   指定單元
+                </button>
+                <button
+                  type="button"
+                  className={`choice-pill ${scopeKind === 'due' ? 'active' : ''}`}
+                  onClick={() => setScopeKind('due')}
+                >
+                  ⏰ 今日待斬 (SRS)
                 </button>
                 <button
                   type="button"

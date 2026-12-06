@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ConceptUserRecord, MasteryLevel, StudyStore } from '../types';
+import {
+  applyDailyStudyTouch,
+  computeNextSrsState,
+  computeSrsFromMastery
+} from '../utils/srsEngine';
 
 const STORAGE_KEY = 'math_reaper_study_store_v1';
 
@@ -16,8 +21,27 @@ const DEFAULT_STORE: StudyStore = {
   theme: 'dark',
   totalQuizAnswered: 0,
   totalQuizCorrect: 0,
-  maxCombo: 0
+  maxCombo: 0,
+  streakDays: 0,
+  bestStreakDays: 0,
+  lastStudyDate: null,
+  dailyStudyDate: '',
+  dailyReviewedCount: 0
 };
+
+function applySrsToRecord(
+  base: ConceptUserRecord,
+  srs: { srsBox?: number; nextReviewDate?: string; srsReps?: number }
+): ConceptUserRecord {
+  const next: ConceptUserRecord = { ...base };
+  if (typeof srs.srsBox === 'number') next.srsBox = srs.srsBox;
+  else delete next.srsBox;
+  if (typeof srs.nextReviewDate === 'string') next.nextReviewDate = srs.nextReviewDate;
+  else delete next.nextReviewDate;
+  if (typeof srs.srsReps === 'number') next.srsReps = srs.srsReps;
+  else delete next.srsReps;
+  return next;
+}
 
 // 向下相容遷移：將舊版小寫 ID 自動轉為 02_題庫編碼規範 v0.11 之 CON 大寫編碼
 function migrateLegacyRecordId(id: string): string {
@@ -53,7 +77,13 @@ function loadStore(): StudyStore {
       totalQuizAnswered: parsed.totalQuizAnswered ?? 0,
       totalQuizCorrect: parsed.totalQuizCorrect ?? 0,
       maxCombo: typeof parsed.maxCombo === 'number' ? parsed.maxCombo : 0,
-      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined
+      streakDays: typeof parsed.streakDays === 'number' ? parsed.streakDays : 0,
+      bestStreakDays: typeof parsed.bestStreakDays === 'number' ? parsed.bestStreakDays : 0,
+      lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : null,
+      dailyStudyDate: typeof parsed.dailyStudyDate === 'string' ? parsed.dailyStudyDate : '',
+      dailyReviewedCount:
+        typeof parsed.dailyReviewedCount === 'number' ? parsed.dailyReviewedCount : 0,
+      ...(typeof parsed.updatedAt === 'string' ? { updatedAt: parsed.updatedAt } : {})
     };
   } catch {
     return DEFAULT_STORE;
@@ -93,11 +123,22 @@ export function useStudyProgress() {
   const setMastery = useCallback((id: string, mastery: MasteryLevel) => {
     setStore((prev) => {
       const curr = prev.records[id] ?? DEFAULT_RECORD;
+      const srs = computeSrsFromMastery(curr, mastery);
+      const streakPatch = mastery === 'new' ? {} : applyDailyStudyTouch(prev);
+      const nextRec = applySrsToRecord(
+        {
+          ...curr,
+          mastery,
+          lastReviewed: new Date().toISOString()
+        },
+        srs
+      );
       return {
         ...prev,
+        ...streakPatch,
         records: {
           ...prev.records,
-          [id]: { ...curr, mastery, lastReviewed: new Date().toISOString() }
+          [id]: nextRec
         }
       };
     });
@@ -108,11 +149,22 @@ export function useStudyProgress() {
       const curr = prev.records[id] ?? DEFAULT_RECORD;
       const next: MasteryLevel =
         curr.mastery === 'new' ? 'learning' : curr.mastery === 'learning' ? 'mastered' : 'new';
+      const srs = computeSrsFromMastery(curr, next);
+      const streakPatch = next === 'new' ? {} : applyDailyStudyTouch(prev);
+      const nextRec = applySrsToRecord(
+        {
+          ...curr,
+          mastery: next,
+          lastReviewed: new Date().toISOString()
+        },
+        srs
+      );
       return {
         ...prev,
+        ...streakPatch,
         records: {
           ...prev.records,
-          [id]: { ...curr, mastery: next, lastReviewed: new Date().toISOString() }
+          [id]: nextRec
         }
       };
     });
@@ -141,20 +193,26 @@ export function useStudyProgress() {
             ? 'mastered'
             : curr.mastery
         : 'learning';
+      const srs = computeNextSrsState(curr, isCorrect ? 'pass' : 'fail');
+      const streakPatch = applyDailyStudyTouch(prev);
 
       return {
         ...prev,
+        ...streakPatch,
         totalQuizAnswered: prev.totalQuizAnswered + 1,
         totalQuizCorrect: prev.totalQuizCorrect + (isCorrect ? 1 : 0),
         records: {
           ...prev.records,
-          [id]: {
-            ...curr,
-            mastery: nextMastery,
-            wrongCount: curr.wrongCount + (isCorrect ? 0 : 1),
-            correctCount: curr.correctCount + (isCorrect ? 1 : 0),
-            lastReviewed: new Date().toISOString()
-          }
+          [id]: applySrsToRecord(
+            {
+              ...curr,
+              mastery: nextMastery,
+              wrongCount: curr.wrongCount + (isCorrect ? 0 : 1),
+              correctCount: curr.correctCount + (isCorrect ? 1 : 0),
+              lastReviewed: new Date().toISOString()
+            },
+            srs
+          )
         }
       };
     });
@@ -180,6 +238,11 @@ export function useStudyProgress() {
       totalQuizAnswered: nextStore.totalQuizAnswered ?? 0,
       totalQuizCorrect: nextStore.totalQuizCorrect ?? 0,
       maxCombo: nextStore.maxCombo ?? 0,
+      streakDays: nextStore.streakDays ?? 0,
+      bestStreakDays: nextStore.bestStreakDays ?? 0,
+      lastStudyDate: nextStore.lastStudyDate ?? null,
+      dailyStudyDate: nextStore.dailyStudyDate ?? '',
+      dailyReviewedCount: nextStore.dailyReviewedCount ?? 0,
       updatedAt: nextStore.updatedAt ?? new Date().toISOString()
     });
   }, []);
@@ -223,7 +286,14 @@ export function useStudyProgress() {
         records: migrated,
         theme: payload.theme === 'light' || payload.theme === 'dark' ? payload.theme : prev.theme,
         totalQuizAnswered: typeof payload.totalQuizAnswered === 'number' ? payload.totalQuizAnswered : 0,
-        totalQuizCorrect: typeof payload.totalQuizCorrect === 'number' ? payload.totalQuizCorrect : 0
+        totalQuizCorrect: typeof payload.totalQuizCorrect === 'number' ? payload.totalQuizCorrect : 0,
+        maxCombo: typeof payload.maxCombo === 'number' ? payload.maxCombo : 0,
+        streakDays: typeof payload.streakDays === 'number' ? payload.streakDays : 0,
+        bestStreakDays: typeof payload.bestStreakDays === 'number' ? payload.bestStreakDays : 0,
+        lastStudyDate: typeof payload.lastStudyDate === 'string' ? payload.lastStudyDate : null,
+        dailyStudyDate: typeof payload.dailyStudyDate === 'string' ? payload.dailyStudyDate : '',
+        dailyReviewedCount:
+          typeof payload.dailyReviewedCount === 'number' ? payload.dailyReviewedCount : 0
       }));
       return {
         ok: true,

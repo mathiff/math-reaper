@@ -23,6 +23,12 @@ import {
   playStarToggleFeedback,
   playWrongFeedback
 } from '../utils/soundFeedback';
+import {
+  computeSrsFromMastery,
+  formatSrsBadge,
+  getAllDueConcepts,
+  getDueConcepts
+} from '../utils/srsEngine';
 import { MathFormula, MathText } from './MathText';
 
 interface FlashcardViewProps {
@@ -109,6 +115,10 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
     const packId = scope.startsWith('pack-') ? scope.slice(5) : null;
     if (isExamPackId(packId)) {
       base = getPackConcepts(packId as ExamPackId);
+    } else if (scope === 'due') {
+      base = getAllDueConcepts(getRecord);
+    } else if (scope === 'bookDue') {
+      base = getDueConcepts(concepts, getRecord);
     } else if (scope === 'allWeak') {
       base = getAllWeakConcepts(getRecord);
     } else {
@@ -158,6 +168,15 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
         playWrongFeedback();
       }
 
+      const nextSrs = computeSrsFromMastery(getRecord(current.id), mastery);
+      if (mastery === 'mastered') {
+        showQuickToast(
+          `✓ 已斬獲・${nextSrs.intervalDays} 天後複習（Lv.${nextSrs.srsBox ?? 1}）`
+        );
+      } else {
+        showQuickToast('排回今日待斬・稍後再練');
+      }
+
       const targetId = current.id;
       const deckLen = deck.length;
 
@@ -170,7 +189,7 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
         exitTimerRef.current = null;
       }, EXIT_ANIMATION_MS);
     },
-    [current, deck.length, exitingDir, onSetMastery]
+    [current, deck.length, exitingDir, getRecord, onSetMastery, showQuickToast]
   );
 
   const handleToggleCurrentStar = useCallback(() => {
@@ -365,6 +384,7 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
           }}
         >
           <option value="all">全部觀念（{concepts.length}）</option>
+          <option value="bookDue">⏰ 本冊今日待斬（SRS）</option>
           {units.map((u) => (
             <option key={u.unitNumber} value={`unit-${u.unitNumber}`}>
               U{String(u.unitNumber).padStart(2, '0')} {u.title}
@@ -372,7 +392,8 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
           ))}
           <option value="weak">尚未斬獲</option>
           <option value="starred">★ 星號收藏</option>
-          <optgroup label="跨冊大考範圍">
+          <optgroup label="跨冊大考與遺忘曲線">
+            <option value="due">⏰ 今日待斬（全 10 冊 SRS）</option>
             {EXAM_PACKS.map((pack) => (
               <option key={pack.id} value={`pack-${pack.id}`}>
                 {pack.label}（{pack.desc}）
@@ -468,6 +489,12 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
                       {current.bookId !== bookId ? `${current.book}・` : ''}U
                       {String(current.unitNumber).padStart(2, '0')} {current.unitTitle}
                     </span>
+                    {(() => {
+                      const badge = formatSrsBadge(getRecord(current.id));
+                      return badge.tone !== 'none' ? (
+                        <span className={`srs-pill tone-${badge.tone}`}>{badge.label}</span>
+                      ) : null;
+                    })()}
                   </div>
 
                   {direction === 'name-to-def' ? (
