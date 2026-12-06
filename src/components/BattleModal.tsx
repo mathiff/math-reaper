@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Copy,
   Crown,
+  Flag,
   Flame,
   LogIn,
   LogOut,
@@ -52,13 +53,14 @@ import {
   sendBattleReaction,
   setBattlePlayerReady,
   startBattleMatch,
+  startRankedMatchmaking,
   submitBattleAnswer,
   subscribeBattleRoom,
   switchBattlePlayerTeam,
   toggleBattleHostSpectator,
   updateBattleAutoAdvance
 } from '../firebase/battleService';
-import { fetchBattleAppConfig } from '../firebase/cloudService';
+import { fetchBattleAppConfig, submitModerationReport } from '../firebase/cloudService';
 import { isRealtimeBattleConfigured } from '../firebase/config';
 import { UseCloudSyncResult } from '../hooks/useCloudSync';
 import {
@@ -67,10 +69,13 @@ import {
   BattlePlayer,
   BattleRoomSnapshot,
   BattleScopeKind,
+  ModerationReportReason,
   QuizAnswerBatchItem,
   QuizMode,
   ReadyBookId
 } from '../types';
+import { EloDeltaResult, getRankTierMeta, INITIAL_ELO } from '../utils/rankedElo';
+import { REPORT_REASON_LABELS } from '../utils/moderation';
 import {
   BATTLE_EMOJIS,
   BATTLE_PHRASES,
@@ -159,12 +164,25 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   onRecordResult,
   onQuizComplete
 }) => {
-  const [entryTab, setEntryTab] = useState<'join' | 'create'>('join');
+  const [entryTab, setEntryTab] = useState<'join' | 'create' | 'ranked'>('join');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [accessPolicy, setAccessPolicy] = useState<BattleAccessPolicy>('open');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+
+  // F13 排位賽配對與結算 Elo 變動、對戰檢舉狀態（須置於早退 return 之前）
+  const [rankedScope, setRankedScope] = useState<'gsat_a' | 'gsat_b' | 'all' | 'book'>('gsat_a');
+  const [matchmakingActive, setMatchmakingActive] = useState(false);
+  const [matchmakingWaitingCount, setMatchmakingWaitingCount] = useState(1);
+  const [matchmakingWidened, setMatchmakingWidened] = useState(false);
+  const [lastEloDelta, setLastEloDelta] = useState<EloDeltaResult | null>(null);
+  const [battleReportTarget, setBattleReportTarget] = useState<BattlePlayer | null>(null);
+  const [battleReportReason, setBattleReportReason] =
+    useState<ModerationReportReason>('suspected_cheating');
+  const [battleReportNote, setBattleReportNote] = useState('');
+  const [battleReportBusy, setBattleReportBusy] = useState(false);
+  const matchmakingCleanupRef = useRef<(() => Promise<void>) | null>(null);
 
   // 開房設定
   const [createMode, setCreateMode] = useState<BattleMode>('1v1');
@@ -224,9 +242,16 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     }
   }, [createBookId]);
 
-  // 開啟視窗時載入權限設定與按需啟用 RTDB；關閉時立刻離線釋放 100 連線額度
+  // 開啟視窗時載入權限設定與按需啟用 RTDB；關閉時立刻離線釋放 100 連線額度並退出配對佇列
   useEffect(() => {
     if (!open) {
+      if (matchmakingCleanupRef.current) {
+        void matchmakingCleanupRef.current();
+        matchmakingCleanupRef.current = null;
+      }
+      setMatchmakingActive(false);
+      setLastEloDelta(null);
+      setBattleReportTarget(null);
       deactivateBattleConnection();
       return;
     }
@@ -571,7 +596,19 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       onQuizComplete(batchItems, myPlayer.maxCombo ?? 0);
     }
     if (contestants.length >= 2) {
-      void cloud.reportBattleOutcome(won);
+      let rankedPayload: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' } | undefined;
+      if (snapshot.meta.isRanked && rankedContestants.length >= 2) {
+        const opponent = rankedContestants.find((p) => p.uid !== myUid);
+        const oppElo = opponent?.eloRating ?? INITIAL_ELO;
+        const isDraw = Boolean(opponent && opponent.score === myPlayer.score);
+        rankedPayload = {
+          opponentElo: oppElo,
+          outcome: isDraw ? 'draw' : won ? 'win' : 'loss'
+        };
+      }
+      void cloud.reportBattleOutcome(won, rankedPayload).then((delta) => {
+        if (delta) setLastEloDelta(delta);
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot?.state.phase, snapshot?.meta.roundNo, roomCode, myUid]);
@@ -653,6 +690,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
+    setLastEloDelta(null);
     try {
       const code = await createBattleRoom({
         profile: cloud.profile,
@@ -676,6 +714,164 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       setErrorMsg(err instanceof Error ? err.message : '建立房間失敗，請稍後再試。');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const resolveRankedScopeParams = () => {
+    if (rankedScope === 'gsat_a') {
+      return {
+        scopeKey: 'pack_gsat_a',
+        scopeKind: 'pack' as BattleScopeKind,
+        bookId: activeBookId,
+        units: [] as number[],
+        packId: 'gsat_a'
+      };
+    }
+    if (rankedScope === 'gsat_b') {
+      return {
+        scopeKey: 'pack_gsat_b',
+        scopeKind: 'pack' as BattleScopeKind,
+        bookId: activeBookId,
+        units: [] as number[],
+        packId: 'gsat_b'
+      };
+    }
+    if (rankedScope === 'all') {
+      return {
+        scopeKey: 'all_books',
+        scopeKind: 'all' as BattleScopeKind,
+        bookId: activeBookId,
+        units: [] as number[],
+        packId: undefined
+      };
+    }
+    const units = BOOKS_BY_ID[activeBookId].units.map((u) => u.unitNumber);
+    return {
+      scopeKey: `book_${activeBookId}`,
+      scopeKind: 'book' as BattleScopeKind,
+      bookId: activeBookId,
+      units,
+      packId: undefined
+    };
+  };
+
+  const handleCancelMatchmaking = async () => {
+    if (matchmakingCleanupRef.current) {
+      await matchmakingCleanupRef.current();
+      matchmakingCleanupRef.current = null;
+    }
+    setMatchmakingActive(false);
+    setMatchmakingWidened(false);
+  };
+
+  const handleStartRankedAutoMatch = async () => {
+    if (!cloud.profile || matchmakingActive) return;
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setLastEloDelta(null);
+    setMatchmakingActive(true);
+    setMatchmakingWaitingCount(1);
+    setMatchmakingWidened(false);
+
+    const sp = resolveRankedScopeParams();
+    try {
+      const cleanup = await startRankedMatchmaking({
+        profile: cloud.profile,
+        isTeacher: cloud.isTeacher,
+        scopeKey: sp.scopeKey,
+        scopeKind: sp.scopeKind,
+        bookId: sp.bookId,
+        units: sp.units,
+        packId: sp.packId,
+        onQueueCountChange: (count, widened) => {
+          setMatchmakingWaitingCount(count);
+          setMatchmakingWidened(widened);
+        },
+        onMatched: async (matchedCode, isCreator) => {
+          matchmakingCleanupRef.current = null;
+          setMatchmakingActive(false);
+          if (isCreator) {
+            setRoomCode(matchedCode);
+            setNoticeMsg('配對成功！已自動建立 1v1 排位賽房間，等雙方就緒即可開戰！');
+          } else if (cloud.profile) {
+            try {
+              const joined = await joinBattleRoom({
+                roomCode: matchedCode,
+                profile: cloud.profile,
+                isTeacher: cloud.isTeacher
+              });
+              setRoomCode(joined);
+              setNoticeMsg('配對成功！已自動進入 1v1 排位賽房間，按下準備即可開戰！');
+            } catch (err) {
+              setErrorMsg(err instanceof Error ? err.message : '加入配對房間失敗，請重試。');
+            }
+          }
+        },
+        onError: (msg) => {
+          setErrorMsg(msg);
+          setMatchmakingActive(false);
+        }
+      });
+      matchmakingCleanupRef.current = cleanup;
+    } catch (err) {
+      setMatchmakingActive(false);
+      setErrorMsg(err instanceof Error ? err.message : '無法啟動隨機配對，請稍後再試。');
+    }
+  };
+
+  const handleCreateRankedRoom = async () => {
+    if (!cloud.profile) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setLastEloDelta(null);
+    const sp = resolveRankedScopeParams();
+    try {
+      const code = await createBattleRoom({
+        profile: cloud.profile,
+        isTeacher: cloud.isTeacher,
+        mode: '1v1',
+        hostSpectator: false,
+        scopeKind: sp.scopeKind,
+        bookId: sp.bookId,
+        units: sp.units,
+        packId: sp.packId,
+        quizMode: 'mixed',
+        questionCount: 10,
+        timeLimitSec: 15,
+        autoAdvance: true,
+        isRanked: true
+      });
+      setRoomCode(code);
+      setNoticeMsg('已建立 1v1 排位挑戰房！將 6 碼房號或 QR Code 給對手掃碼即可計入 Elo 段位積分。');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '建立排位房失敗，請稍後再試。');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitBattleReport = async () => {
+    if (!battleReportTarget || !cloud.profile) return;
+    setBattleReportBusy(true);
+    try {
+      await submitModerationReport({
+        targetUid: battleReportTarget.uid,
+        targetNickname: battleReportTarget.nickname,
+        targetClassId: battleReportTarget.classId,
+        reporterUid: cloud.profile.uid,
+        reporterNickname: cloud.profile.nickname,
+        reason: battleReportReason,
+        note: battleReportNote,
+        source: 'battle'
+      });
+      setNoticeMsg(`已送出對「${battleReportTarget.nickname}」的檢舉，將由教師後台審核。`);
+      setBattleReportTarget(null);
+      setBattleReportNote('');
+    } catch {
+      setErrorMsg('檢舉送出失敗，請稍後再試。');
+    } finally {
+      setBattleReportBusy(false);
     }
   };
 
@@ -1019,20 +1215,34 @@ export const BattleModal: React.FC<BattleModalProps> = ({
               )}
               {noticeMsg && <div className="backup-notice">{noticeMsg}</div>}
 
-              {/* 加入／建立頁籤 */}
+              {/* 加入／建立／排位賽頁籤 */}
               <div className="help-role-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={entryTab === 'ranked'}
+                  className={`share-mode-btn ${entryTab === 'ranked' ? 'active' : ''}`}
+                  onClick={() => {
+                    setEntryTab('ranked');
+                    setErrorMsg(null);
+                  }}
+                >
+                  <Crown size={15} />
+                  <span>🏆 排位賽</span>
+                </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={entryTab === 'join'}
                   className={`share-mode-btn ${entryTab === 'join' ? 'active' : ''}`}
                   onClick={() => {
+                    void handleCancelMatchmaking();
                     setEntryTab('join');
                     setErrorMsg(null);
                   }}
                 >
                   <Swords size={15} />
-                  <span>輸入房號加入</span>
+                  <span>房號加入</span>
                 </button>
                 <button
                   type="button"
@@ -1040,16 +1250,129 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                   aria-selected={entryTab === 'create'}
                   className={`share-mode-btn ${entryTab === 'create' ? 'active' : ''}`}
                   onClick={() => {
+                    void handleCancelMatchmaking();
                     setEntryTab('create');
                     setErrorMsg(null);
                   }}
                 >
                   <Zap size={15} />
-                  <span>建立對戰房</span>
+                  <span>建立房間</span>
                 </button>
               </div>
 
-              {entryTab === 'join' ? (
+              {entryTab === 'ranked' ? (
+                (() => {
+                  const myElo = cloud.profile?.competitive?.eloRating ?? INITIAL_ELO;
+                  const tier = getRankTierMeta(myElo);
+                  const nextGap = tier.nextMinElo ? Math.max(0, tier.nextMinElo - myElo) : 0;
+                  const wins = cloud.profile?.competitive?.battleWins ?? 0;
+                  const played = cloud.profile?.competitive?.battlePlayed ?? 0;
+
+                  return (
+                    <div className="ranked-lobby-card">
+                      <div className={`ranked-tier-hero ${tier.colorClass}`}>
+                        <div className="rth-emoji">{tier.emoji}</div>
+                        <div className="rth-info">
+                          <span className="rth-season">
+                            賽季 {cloud.profile?.competitive?.seasonId || 'S1'}・Elo 排位積分
+                          </span>
+                          <strong>
+                            {tier.label}・{myElo} 分
+                          </strong>
+                          <span className="rth-sub">
+                            {tier.nextMinElo
+                              ? `距離下一段位還差 ${nextGap} 分`
+                              : '已達最高「死神段位」殿堂！'}
+                            ・戰績 {wins} 勝 / {played} 場
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="battle-form-section">
+                        <div className="battle-field-label">選擇排位賽考題範圍（1v1・10 題・每題 15 秒）</div>
+                        <div className="export-scope-pills">
+                          <button
+                            type="button"
+                            disabled={matchmakingActive}
+                            className={`choice-pill ${rankedScope === 'gsat_a' ? 'active' : ''}`}
+                            onClick={() => setRankedScope('gsat_a')}
+                          >
+                            學測數 A
+                          </button>
+                          <button
+                            type="button"
+                            disabled={matchmakingActive}
+                            className={`choice-pill ${rankedScope === 'gsat_b' ? 'active' : ''}`}
+                            onClick={() => setRankedScope('gsat_b')}
+                          >
+                            學測數 B
+                          </button>
+                          <button
+                            type="button"
+                            disabled={matchmakingActive}
+                            className={`choice-pill ${rankedScope === 'all' ? 'active' : ''}`}
+                            onClick={() => setRankedScope('all')}
+                          >
+                            全 10 冊大亂鬥
+                          </button>
+                          <button
+                            type="button"
+                            disabled={matchmakingActive}
+                            className={`choice-pill ${rankedScope === 'book' ? 'active' : ''}`}
+                            onClick={() => setRankedScope('book')}
+                          >
+                            本冊（{BOOKS_BY_ID[activeBookId].title}）
+                          </button>
+                        </div>
+                      </div>
+
+                      {matchmakingActive ? (
+                        <div className="ranked-searching-box">
+                          <div className="rsb-spinner-row">
+                            <RefreshCw size={18} className="spin-icon icon-amber" />
+                            <div>
+                              <strong>
+                                {matchmakingWidened
+                                  ? '已放寬至全段位尋找對手中...'
+                                  : '正在尋找同段位（±200 分）對手...'}
+                              </strong>
+                              <span>目前佇列線上：{matchmakingWaitingCount} 人</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary-btn full-width"
+                            onClick={() => void handleCancelMatchmaking()}
+                          >
+                            取消排位配對
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="ranked-action-stack">
+                          <button
+                            type="button"
+                            className="primary-btn full-width"
+                            disabled={busy}
+                            onClick={() => void handleStartRankedAutoMatch()}
+                          >
+                            <Crown size={16} />
+                            <span>開始同段位隨機配對（計入 Elo）</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-btn full-width"
+                            disabled={busy}
+                            onClick={() => void handleCreateRankedRoom()}
+                          >
+                            <Swords size={15} />
+                            <span>建立 1v1 排位挑戰房（產生 6 碼房號／QR 約戰）</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : entryTab === 'join' ? (
                 <div className="battle-join-card">
                   <label className="battle-field-label" htmlFor="battle-code-input">
                     輸入 6 碼房間代碼（或直接貼上邀請連結）
@@ -2023,6 +2346,34 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                 )}
               </div>
 
+              {/* F13 排位賽 Elo 積分結算卡 */}
+              {snapshot.meta.isRanked && lastEloDelta && (
+                <div
+                  className={`ranked-elo-delta-card ${
+                    lastEloDelta.delta >= 0 ? 'up' : 'down'
+                  }`}
+                >
+                  <div className="redc-head">
+                    <Crown size={18} />
+                    <strong>
+                      {lastEloDelta.promoted
+                        ? `🎉 恭喜晉級「${getRankTierMeta(lastEloDelta.nextTier).label}」！`
+                        : '🏆 排位賽 Elo 積分結算'}
+                    </strong>
+                  </div>
+                  <div className="redc-nums">
+                    <span>
+                      {getRankTierMeta(lastEloDelta.nextTier).emoji}{' '}
+                      {getRankTierMeta(lastEloDelta.nextTier).label}
+                    </span>
+                    <strong>
+                      {lastEloDelta.prevElo} → {lastEloDelta.nextElo} 分（
+                      {lastEloDelta.delta >= 0 ? `+${lastEloDelta.delta}` : lastEloDelta.delta}）
+                    </strong>
+                  </div>
+                </div>
+              )}
+
               {/* 紅藍隊內 MVP 雙卡 */}
               {snapshot.meta.mode === 'team' && (teamStats.redMvp || teamStats.blueMvp) && (
                 <div className="battle-mvp-grid">
@@ -2084,11 +2435,74 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                           {p.maxCombo}
                         </span>
                       </div>
-                      <strong className="bfb-score">{p.score} 分</strong>
+                      <div className="bfb-right-group">
+                        <strong className="bfb-score">{p.score} 分</strong>
+                        {p.uid !== myUid && (
+                          <button
+                            type="button"
+                            className="lb-micro-btn"
+                            onClick={() => {
+                              setBattleReportTarget(p);
+                              setBattleReportReason('suspected_cheating');
+                              setBattleReportNote('');
+                            }}
+                            title="檢舉此玩家（異常秒答／不雅暱稱）"
+                          >
+                            <Flag size={11} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
+
+              {battleReportTarget && (
+                <div className="lb-mod-panel">
+                  <div className="lb-mod-head">
+                    <strong>
+                      <Flag size={14} className="icon-red" /> 檢舉對手「{battleReportTarget.nickname}」
+                    </strong>
+                    <button
+                      type="button"
+                      className="text-link-btn"
+                      onClick={() => setBattleReportTarget(null)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                  <div className="export-scope-pills">
+                    {(
+                      ['suspected_cheating', 'inappropriate_nickname', 'other'] as ModerationReportReason[]
+                    ).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`choice-pill ${battleReportReason === r ? 'active' : ''}`}
+                        onClick={() => setBattleReportReason(r)}
+                      >
+                        {REPORT_REASON_LABELS[r]}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    className="export-text-input"
+                    maxLength={120}
+                    value={battleReportNote}
+                    onChange={(e) => setBattleReportNote(e.target.value)}
+                    placeholder="選填補充說明..."
+                  />
+                  <button
+                    type="button"
+                    className="primary-btn compact full-width"
+                    disabled={battleReportBusy}
+                    onClick={() => void handleSubmitBattleReport()}
+                  >
+                    {battleReportBusy ? '送出中...' : '送出檢舉至教師後台'}
+                  </button>
+                </div>
+              )}
 
               {/* 結算互動表情 */}
               <div className="battle-reaction-dock compact">

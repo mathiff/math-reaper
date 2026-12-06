@@ -23,6 +23,10 @@ import {
   LeaderboardProfileDoc,
   LeaderboardQueryResult,
   LeaderboardScope,
+  ModerationReportDoc,
+  ModerationReportReason,
+  ModerationReportStatus,
+  ModerationSourceContext,
   QuizAnswerBatchItem,
   ReadyBookId,
   RosterClassMeta,
@@ -31,6 +35,14 @@ import {
   UserCloudProfile
 } from '../types';
 import { getFirebaseDb, isTeacherEmail } from './config';
+import { validateNickname } from '../utils/moderation';
+import {
+  computeRankedEloDelta,
+  EloDeltaResult,
+  eloToRankTier,
+  getCurrentSeasonId,
+  INITIAL_ELO
+} from '../utils/rankedElo';
 import {
   AVATAR_EMOJIS,
   buildDefaultNickname,
@@ -258,11 +270,18 @@ export async function updateUserPreferences(
   const db = getFirebaseDb();
   if (!db) return profile;
 
-  const cleanNickname = updates.nickname.trim().slice(0, 16) || buildDefaultNickname(profile.uid);
+  let nextNickname = profile.nickname;
+  if (!profile.moderation.nicknameLocked) {
+    const check = validateNickname(updates.nickname);
+    if (!check.valid) {
+      throw new Error(check.reason ?? '暱稱格式不符合規範，請更換後再試。');
+    }
+    nextNickname = check.cleaned || buildDefaultNickname(profile.uid);
+  }
   const nowIso = new Date().toISOString();
   const nextProfile: UserCloudProfile = {
     ...profile,
-    nickname: profile.moderation.nicknameLocked ? profile.nickname : cleanNickname,
+    nickname: nextNickname,
     avatarEmoji: updates.avatarEmoji || profile.avatarEmoji,
     showOnLeaderboard: updates.showOnLeaderboard,
     updatedAt: nowIso
@@ -675,6 +694,8 @@ export async function fetchLeaderboard(params: {
     constraints.push(orderBy('maxCombo', 'desc'));
   } else if (metric === 'mastered') {
     constraints.push(orderBy('masteredCount', 'desc'));
+  } else if (metric === 'elo') {
+    constraints.push(orderBy('eloRating', 'desc'));
   } else {
     constraints.push(where('qualifiedAccuracy', '>=', 0));
     constraints.push(orderBy('qualifiedAccuracy', 'desc'));
@@ -705,6 +726,14 @@ export async function fetchLeaderboard(params: {
       entries = entries
         .filter((e) => e.masteredCount > 0)
         .sort((a, b) => b.masteredCount - a.masteredCount || b.totalQuizCorrect - a.totalQuizCorrect);
+    } else if (metric === 'elo') {
+      entries = entries
+        .filter((e) => (e.battlePlayed ?? 0) > 0 || (e.eloRating ?? INITIAL_ELO) !== INITIAL_ELO)
+        .sort(
+          (a, b) =>
+            (b.eloRating ?? INITIAL_ELO) - (a.eloRating ?? INITIAL_ELO) ||
+            (b.battleWins ?? 0) - (a.battleWins ?? 0)
+        );
     } else {
       entries = entries
         .filter((e) => (e.qualifiedAccuracy ?? -1) >= 0 && e.totalQuizAnswered >= 20)
@@ -798,19 +827,38 @@ export async function updateBattleAppConfig(
   return data;
 }
 
-/** F12 對戰結算：累計戰績（battlePlayed / battleWins）至個人檔案與排行榜摘要 */
+/** F12 / F13 對戰結算：累計戰績（battlePlayed / battleWins）並於排位賽時更新 Elo 段位積分 */
 export async function recordBattleOutcome(
   profile: UserCloudProfile,
-  won: boolean
-): Promise<UserCloudProfile> {
+  won: boolean,
+  ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+): Promise<{ profile: UserCloudProfile; eloDelta: EloDeltaResult | null }> {
   const db = getFirebaseDb();
-  if (!db) return profile;
+  if (!db) return { profile, eloDelta: null };
 
   const nowIso = new Date().toISOString();
+  const prevElo = profile.competitive?.eloRating ?? INITIAL_ELO;
+  let eloDelta: EloDeltaResult | null = null;
+  let nextElo = prevElo;
+  let nextTier = profile.competitive?.rankTier ?? eloToRankTier(prevElo);
+
+  if (ranked) {
+    eloDelta = computeRankedEloDelta({
+      myElo: prevElo,
+      opponentElo: ranked.opponentElo,
+      outcome: ranked.outcome
+    });
+    nextElo = eloDelta.nextElo;
+    nextTier = eloDelta.nextTier;
+  }
+
   const nextProfile: UserCloudProfile = {
     ...profile,
     competitive: {
       ...profile.competitive,
+      eloRating: nextElo,
+      rankTier: nextTier,
+      seasonId: getCurrentSeasonId(),
       battlePlayed: (profile.competitive?.battlePlayed ?? 0) + 1,
       battleWins: (profile.competitive?.battleWins ?? 0) + (won ? 1 : 0)
     },
@@ -831,5 +879,221 @@ export async function recordBattleOutcome(
   });
   await batch.commit();
   clearLeaderboardCache();
-  return nextProfile;
+  return { profile: nextProfile, eloDelta };
+}
+
+/** F13：送出不雅暱稱／疑似作弊檢舉至 Firestore moderation_reports */
+export async function submitModerationReport(params: {
+  targetUid: string;
+  targetNickname: string;
+  targetClassId: string | null;
+  reporterUid: string;
+  reporterNickname: string;
+  reason: ModerationReportReason;
+  note: string;
+  source: ModerationSourceContext;
+}): Promise<string> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error('Firebase 尚未設定');
+
+  const reportId = `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const docData: ModerationReportDoc = {
+    id: reportId,
+    targetUid: params.targetUid,
+    targetNickname: params.targetNickname.slice(0, 20),
+    targetClassId: params.targetClassId ?? null,
+    reporterUid: params.reporterUid,
+    reporterNickname: params.reporterNickname.slice(0, 20),
+    reason: params.reason,
+    note: params.note.trim().slice(0, 120),
+    source: params.source,
+    status: 'pending',
+    createdAt: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, 'moderation_reports', reportId), docData);
+  return reportId;
+}
+
+/** F13 教師後台：讀取全部檢舉佇列 */
+export async function fetchModerationReports(): Promise<ModerationReportDoc[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  const snap = await getDocs(
+    query(collection(db, 'moderation_reports'), orderBy('createdAt', 'desc'), limit(100))
+  );
+  return snap.docs.map((d) => ({ ...(d.data() as ModerationReportDoc), id: d.id }));
+}
+
+/** F13 教師後台：更新檢舉案件狀態（resolved / dismissed） */
+export async function resolveModerationReport(
+  reportId: string,
+  status: ModerationReportStatus,
+  teacherEmail: string,
+  actionTaken: string
+): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) return;
+  await setDoc(
+    doc(db, 'moderation_reports', reportId),
+    {
+      status,
+      resolvedAt: new Date().toISOString(),
+      resolvedBy: normalizeEmail(teacherEmail),
+      actionTaken
+    },
+    { merge: true }
+  );
+}
+
+/**
+ * F13 教師後台／排行榜直管：處置目標玩家（重置暱稱、自訂改名、鎖定暱稱、暫停／恢復上榜）
+ * 以 writeBatch 同時更新 users/{uid} 與 leaderboard_profiles/{uid}，立即生效
+ */
+export async function moderateUserAccount(params: {
+  targetUid: string;
+  resetNickname?: boolean;
+  customNickname?: string;
+  lockNickname?: boolean;
+  banFromLeaderboard?: boolean;
+  reportId?: string;
+  teacherEmail: string;
+}): Promise<{ nickname: string; nicknameLocked: boolean; isBannedFromLeaderboard: boolean }> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error('Firebase 尚未設定');
+
+  const userRef = doc(db, 'users', params.targetUid);
+  const lbRef = doc(db, 'leaderboard_profiles', params.targetUid);
+  const [userSnap, lbSnap] = await Promise.all([getDoc(userRef), getDoc(lbRef)]);
+
+  const existingUser = userSnap.exists() ? (userSnap.data() as Partial<UserCloudProfile>) : null;
+  const existingLb = lbSnap.exists() ? (lbSnap.data() as Partial<LeaderboardProfileDoc>) : null;
+
+  let nextNickname =
+    existingUser?.nickname ?? existingLb?.nickname ?? buildDefaultNickname(params.targetUid);
+  if (params.resetNickname) {
+    nextNickname = buildDefaultNickname(params.targetUid);
+  } else if (params.customNickname && params.customNickname.trim()) {
+    nextNickname = params.customNickname.trim().slice(0, 16);
+  }
+
+  const nextLocked =
+    typeof params.lockNickname === 'boolean'
+      ? params.lockNickname
+      : Boolean(existingUser?.moderation?.nicknameLocked ?? false);
+
+  const nextBanned =
+    typeof params.banFromLeaderboard === 'boolean'
+      ? params.banFromLeaderboard
+      : Boolean(
+          existingUser?.moderation?.isBannedFromLeaderboard ??
+            existingLb?.isBannedFromLeaderboard ??
+            false
+        );
+
+  const nowIso = new Date().toISOString();
+  const batch = writeBatch(db);
+
+  if (existingUser) {
+    batch.set(
+      userRef,
+      {
+        nickname: nextNickname,
+        moderation: {
+          isBannedFromLeaderboard: nextBanned,
+          nicknameLocked: nextLocked
+        },
+        updatedAt: nowIso
+      },
+      { merge: true }
+    );
+  }
+
+  if (existingLb || existingUser) {
+    batch.set(
+      lbRef,
+      {
+        nickname: nextNickname,
+        isBannedFromLeaderboard: nextBanned,
+        showOnLeaderboard: nextBanned
+          ? false
+          : Boolean(existingUser?.showOnLeaderboard ?? existingLb?.showOnLeaderboard ?? true),
+        updatedAt: nowIso
+      },
+      { merge: true }
+    );
+  }
+
+  if (params.reportId) {
+    const actions: string[] = [];
+    if (params.resetNickname) actions.push(`重置暱稱為 ${nextNickname}`);
+    else if (params.customNickname?.trim()) actions.push(`改暱稱為 ${nextNickname}`);
+    if (params.lockNickname === true) actions.push('鎖定暱稱');
+    if (params.lockNickname === false) actions.push('解鎖暱稱');
+    if (params.banFromLeaderboard === true) actions.push('暫停公開上榜');
+    if (params.banFromLeaderboard === false) actions.push('恢復公開上榜');
+    batch.set(
+      doc(db, 'moderation_reports', params.reportId),
+      {
+        status: 'resolved',
+        resolvedAt: nowIso,
+        resolvedBy: normalizeEmail(params.teacherEmail),
+        actionTaken: actions.join('＋') || '已由教師處置'
+      },
+      { merge: true }
+    );
+  }
+
+  await batch.commit();
+  clearLeaderboardCache();
+
+  return {
+    nickname: nextNickname,
+    nicknameLocked: nextLocked,
+    isBannedFromLeaderboard: nextBanned
+  };
+}
+
+/** F13 教師後台：查詢目前被暫停公開上榜或鎖定暱稱之玩家名單 */
+export async function fetchRestrictedLeaderboardProfiles(): Promise<
+  Array<{
+    uid: string;
+    nickname: string;
+    classId: string | null;
+    isBannedFromLeaderboard: boolean;
+    nicknameLocked: boolean;
+    updatedAt: string;
+  }>
+> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+
+  const snap = await getDocs(
+    query(collection(db, 'users'), limit(200))
+  );
+  const rows: Array<{
+    uid: string;
+    nickname: string;
+    classId: string | null;
+    isBannedFromLeaderboard: boolean;
+    nicknameLocked: boolean;
+    updatedAt: string;
+  }> = [];
+
+  for (const d of snap.docs) {
+    const u = d.data() as Partial<UserCloudProfile>;
+    const banned = Boolean(u.moderation?.isBannedFromLeaderboard);
+    const locked = Boolean(u.moderation?.nicknameLocked);
+    if (banned || locked) {
+      rows.push({
+        uid: d.id,
+        nickname: u.nickname || buildDefaultNickname(d.id),
+        classId: u.classId ?? null,
+        isBannedFromLeaderboard: banned,
+        nicknameLocked: locked,
+        updatedAt: u.updatedAt ?? ''
+      });
+    }
+  }
+  return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

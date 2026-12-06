@@ -77,6 +77,25 @@
         { "fieldPath": "classId", "order": "ASCENDING" },
         { "fieldPath": "qualifiedAccuracy", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "leaderboard_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "showOnLeaderboard", "order": "ASCENDING" },
+        { "fieldPath": "isBannedFromLeaderboard", "order": "ASCENDING" },
+        { "fieldPath": "eloRating", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "leaderboard_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "showOnLeaderboard", "order": "ASCENDING" },
+        { "fieldPath": "isBannedFromLeaderboard", "order": "ASCENDING" },
+        { "fieldPath": "classId", "order": "ASCENDING" },
+        { "fieldPath": "eloRating", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

@@ -109,10 +109,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <span className="help-step-icon">
                     <Sparkles size={16} />
                   </span>
-                  <strong>4. 閃卡快刷＆遺忘曲線每日連勝</strong>
+                  <strong>4. 閃卡快刷、遺忘曲線＆死神排位賽</strong>
                 </div>
                 <p>
-                  手機單手左右滑動（電腦可用 <code>Space</code> 翻面、<code>←/→</code> 評分）快速標記熟悉度。系統會依 <strong>1 → 3 → 7 → 14 → 30 天</strong> 記憶曲線自動排定下次複習日，每天打開「單元庫」即可透過「<strong>今日待斬</strong>」清掉即將忘記的觀念並延續每日打卡連勝！
+                  手機單手左右滑動（電腦可用 <code>Space</code> 翻面、<code>←/→</code> 評分）快速標記熟悉度。系統會依 <strong>1 → 3 → 7 → 14 → 30 天</strong> 記憶曲線自動排定下次複習日；點擊上方閃電「<strong>即時對戰</strong>」還可參加 1v1 <strong>排位賽</strong>（5 階死神段位・Elo 積分）衝刺「👑 賽季段位榜」！
                 </p>
               </div>
 
@@ -190,10 +190,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
               <div className="help-tip-box">
                 <div className="help-tip-head">
                   <ShieldCheck size={15} />
-                  <span>離線產碼與版權安心說明</span>
+                  <span>離線產碼、暱稱淨化與安全審核機制</span>
                 </div>
                 <p>
-                  QR Code 由瀏覽器本機即時運算生成，不經由任何第三方產圖伺服器；全站觀念與測驗題目皆依 108 課綱原創編寫，可安心於教學簡報與班群分享。
+                  QR Code 由瀏覽器本機即時運算生成，全站觀念題目依 108 課綱原創編寫；暱稱設定內建不雅詞過濾，學生可於排行榜與對戰結算一鍵檢舉不當暱稱，教師登入後可於排行榜或「教師後台 → 安全審核」直接改名、鎖定暱稱或暫停上榜。
                 </p>
               </div>
             </div>

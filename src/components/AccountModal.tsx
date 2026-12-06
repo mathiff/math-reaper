@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { UseCloudSyncResult } from '../hooks/useCloudSync';
 import { AVATAR_EMOJIS } from '../firebase/helpers';
+import { validateNickname } from '../utils/moderation';
+import { getRankTierMeta, INITIAL_ELO } from '../utils/rankedElo';
 
 interface AccountModalProps {
   open: boolean;
@@ -76,8 +78,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingPref(true);
     setPrefSavedNotice(null);
+    if (!cloud.profile?.moderation.nicknameLocked) {
+      const check = validateNickname(nickname);
+      if (!check.valid) {
+        setPrefSavedNotice(`⚠️ ${check.reason ?? '請換一個友善的匿名暱稱。'}`);
+        return;
+      }
+    }
+    setSavingPref(true);
     const ok = await cloud.savePreferences({
       nickname,
       avatarEmoji,
@@ -319,19 +328,51 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <strong className="cst-value">{cloud.profile.stats.masteredCount} 則</strong>
                   </div>
                   <div className="cloud-stat-tile">
-                    <span className="cst-label">連續學習（F07）</span>
+                    <span className="cst-label">連續學習</span>
                     <strong className="cst-value">{cloud.profile.stats.streakDays} 天</strong>
                   </div>
+                  {(() => {
+                    const elo = cloud.profile.competitive?.eloRating ?? INITIAL_ELO;
+                    const tier = getRankTierMeta(elo);
+                    return (
+                      <div className="cloud-stat-tile span-2">
+                        <span className="cst-label">
+                          賽季排位段位（{cloud.profile.competitive?.seasonId || 'S1'}）
+                        </span>
+                        <strong className="cst-value">
+                          {tier.emoji} {tier.label}・{elo} 分
+                          <small className="cst-sub">
+                            （{cloud.profile.competitive?.battleWins ?? 0} 勝 /{' '}
+                            {cloud.profile.competitive?.battlePlayed ?? 0} 場）
+                          </small>
+                        </strong>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
-              {/* 個人暱稱、頭像與排行榜意願設定（為 F11/F12 預留並即時寫入 leaderboard_profiles） */}
+              {/* 個人暱稱、頭像與排行榜意願設定（含 F13 暱稱過濾與教師鎖定狀態） */}
               {cloud.profile && (
                 <form className="pref-card" onSubmit={handleSavePrefs}>
                   <div className="pref-card-head">
                     <Trophy size={16} className="icon-amber" />
                     <strong>排行榜公開檔案設定</strong>
                   </div>
+
+                  {cloud.profile.moderation.nicknameLocked && (
+                    <div className="cloud-error-box">
+                      <AlertTriangle size={14} />
+                      <span>你的暱稱目前由教師鎖定中，無法自行修改。</span>
+                    </div>
+                  )}
+
+                  {cloud.profile.moderation.isBannedFromLeaderboard && (
+                    <div className="cloud-error-box">
+                      <AlertTriangle size={14} />
+                      <span>此帳號目前暫停公開上榜，個人學習同步功能不受影響。</span>
+                    </div>
+                  )}
 
                   <label className="pref-field">
                     <span>公開暱稱（最多 16 字，絕不公開真實姓名）</span>

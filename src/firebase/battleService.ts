@@ -20,6 +20,7 @@ import {
   BattleScopeKind,
   BattleTeam,
   QuizMode,
+  RankedMatchQueueEntry,
   ReadyBookId,
   UserCloudProfile
 } from '../types';
@@ -30,6 +31,7 @@ import {
 } from './config';
 import { fetchBattleAppConfig } from './cloudService';
 import { computeBattleScore, generateBattleQuestionSpecs } from '../utils/battleQuestionBuilder';
+import { eloToRankTier, INITIAL_ELO } from '../utils/rankedElo';
 
 const SESSION_ROOM_STORAGE_KEY = 'math_reaper_active_battle_room_v1';
 /** 排除易混淆字元（0/O/1/I/L），讓教室最後一排看投影房號也不會打錯 */
@@ -132,11 +134,14 @@ function makePlayerRecord(
   isSpectator: boolean,
   ready: boolean
 ): BattlePlayer {
+  const elo = profile.competitive?.eloRating ?? INITIAL_ELO;
   return {
     uid: profile.uid,
     nickname: (profile.nickname || '死神見習生').slice(0, 16),
     avatarEmoji: profile.avatarEmoji || '💀',
     classId: profile.classId ?? null,
+    eloRating: elo,
+    rankTier: profile.competitive?.rankTier ?? eloToRankTier(elo),
     team,
     ready,
     online: true,
@@ -174,6 +179,7 @@ export interface CreateBattleRoomParams {
   questionCount: number;
   timeLimitSec: number;
   autoAdvance: boolean;
+  isRanked?: boolean;
 }
 
 /** 建立新的即時對戰房間並回傳 6 碼房間代碼 */
@@ -241,6 +247,7 @@ export async function createBattleRoom(params: CreateBattleRoomParams): Promise<
     timeLimitSec: params.timeLimitSec,
     autoAdvance: params.autoAdvance,
     accessPolicy: appConfig.accessPolicy,
+    ...(params.isRanked ? { isRanked: true } : {}),
     createdAt: now,
     roundNo: 1
   };
@@ -692,4 +699,202 @@ export async function sendBattleReaction(params: {
     at: now
   };
   await set(ref(rtdb, `rooms/${params.roomCode}/reactions/${params.player.uid}`), payload);
+}
+
+
+/* ==========================================================================
+   F13：同段位隨機配對佇列（RTDB matchmaking/{scopeKey}/{uid}）
+   ========================================================================== */
+
+const MATCH_QUEUE_STALE_MS = 2 * 60 * 1000;
+const MATCH_WIDE_AFTER_MS = 8000;
+const MATCH_STRICT_ELO_GAP = 200;
+
+export interface StartRankedMatchmakingParams {
+  profile: UserCloudProfile;
+  isTeacher: boolean;
+  scopeKey: string;
+  scopeKind: BattleScopeKind;
+  bookId: ReadyBookId;
+  units: number[];
+  packId?: string;
+  onMatched: (roomCode: string, isCreator: boolean) => void;
+  onQueueCountChange?: (waitingCount: number, widened: boolean) => void;
+  onError: (message: string) => void;
+}
+
+/**
+ * 加入同段位隨機配對佇列，回傳取消配對之清理函式
+ */
+export async function startRankedMatchmaking(
+  params: StartRankedMatchmakingParams
+): Promise<() => Promise<void>> {
+  if (!activateBattleConnection()) {
+    throw new Error('即時對戰（Realtime Database）尚未設定完成。');
+  }
+  const rtdb = connectBattleRtdb();
+  if (!rtdb) {
+    throw new Error('無法連線至即時對戰伺服器。');
+  }
+
+  const appConfig = await fetchBattleAppConfig(true);
+  const access = evaluateBattleAccess({
+    action: 'create',
+    policy: appConfig.accessPolicy,
+    isTeacher: params.isTeacher,
+    classId: params.profile.classId
+  });
+  if (!access.allowed) {
+    throw new Error(access.reason ?? '目前權限無法進行排位配對。');
+  }
+
+  const myUid = params.profile.uid;
+  const myElo = params.profile.competitive?.eloRating ?? INITIAL_ELO;
+  const myTier = params.profile.competitive?.rankTier ?? eloToRankTier(myElo);
+  const startedAt = Date.now();
+
+  const queueRootRef = ref(rtdb, `matchmaking/${params.scopeKey}`);
+  const myEntryRef = ref(rtdb, `matchmaking/${params.scopeKey}/${myUid}`);
+
+  const myEntry: RankedMatchQueueEntry = {
+    uid: myUid,
+    nickname: (params.profile.nickname || '死神見習生').slice(0, 16),
+    avatarEmoji: params.profile.avatarEmoji || '💀',
+    classId: params.profile.classId ?? null,
+    eloRating: myElo,
+    rankTier: myTier,
+    scopeKey: params.scopeKey,
+    createdAt: getBattleServerNow()
+  };
+
+  try {
+    await set(myEntryRef, myEntry);
+    await onDisconnect(myEntryRef).remove();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/permission/i.test(msg)) {
+      throw new Error(
+        '隨機配對佇列尚未於 Firebase Realtime Database Rules 開放 matchmaking 節點；請先使用下方「建立 1v1 排位挑戰房（6 碼房號）」對戰，或請老師更新 database.rules.json！'
+      );
+    }
+    throw err;
+  }
+
+  let closed = false;
+  let matchingBusy = false;
+  let unsub: (() => void) | null = null;
+  let widenTimer: number | null = null;
+
+  const cleanup = async () => {
+    if (closed) return;
+    closed = true;
+    if (widenTimer !== null) {
+      window.clearTimeout(widenTimer);
+      widenTimer = null;
+    }
+    if (unsub) {
+      unsub();
+      unsub = null;
+    }
+    try {
+      await remove(myEntryRef);
+    } catch {
+      // 忽略清理例外
+    }
+  };
+
+  const tryMatchFromMap = async (rawMap: Record<string, RankedMatchQueueEntry> | null) => {
+    if (closed || matchingBusy || !rawMap) return;
+
+    const mine = rawMap[myUid];
+    if (mine?.matchedRoomCode) {
+      const code = mine.matchedRoomCode;
+      await cleanup();
+      params.onMatched(code, false);
+      return;
+    }
+
+    const now = getBattleServerNow();
+    const widened = Date.now() - startedAt >= MATCH_WIDE_AFTER_MS;
+    const activeOthers = Object.values(rawMap).filter(
+      (entry) =>
+        entry &&
+        entry.uid !== myUid &&
+        !entry.matchedRoomCode &&
+        now - (entry.createdAt ?? 0) < MATCH_QUEUE_STALE_MS
+    );
+
+    params.onQueueCountChange?.(activeOthers.length + 1, widened);
+
+    // 篩選段位相近對手（等待超過 8 秒自動放寬為全段位）
+    const eligible = activeOthers
+      .filter((e) => widened || Math.abs((e.eloRating ?? INITIAL_ELO) - myElo) <= MATCH_STRICT_ELO_GAP)
+      .sort(
+        (a, b) =>
+          Math.abs((a.eloRating ?? INITIAL_ELO) - myElo) -
+          Math.abs((b.eloRating ?? INITIAL_ELO) - myElo)
+      );
+
+    if (eligible.length === 0) return;
+
+    const target = eligible[0];
+    // 由 UID 字典序較小者負責建房，避免雙方同時各建一間房
+    if (myUid > target.uid) return;
+
+    matchingBusy = true;
+    try {
+      const roomCode = await createBattleRoom({
+        profile: params.profile,
+        isTeacher: params.isTeacher,
+        mode: '1v1',
+        hostSpectator: false,
+        scopeKind: params.scopeKind,
+        bookId: params.bookId,
+        units: params.units,
+        packId: params.packId,
+        quizMode: 'mixed',
+        questionCount: 10,
+        timeLimitSec: 15,
+        autoAdvance: true,
+        isRanked: true
+      });
+
+      await update(ref(rtdb, `matchmaking/${params.scopeKey}/${target.uid}`), {
+        matchedRoomCode: roomCode
+      });
+      await cleanup();
+      params.onMatched(roomCode, true);
+    } catch (err) {
+      matchingBusy = false;
+      params.onError(err instanceof Error ? err.message : '排位配對建立房間失敗，請重試。');
+    }
+  };
+
+  unsub = onValue(
+    queueRootRef,
+    (snap) => {
+      const val = snap.exists() ? (snap.val() as Record<string, RankedMatchQueueEntry>) : null;
+      void tryMatchFromMap(val);
+    },
+    (err) => {
+      params.onError(err.message || '配對佇列連線中斷');
+    }
+  );
+
+  // 8 秒後主動重新檢查一次（放寬段位差距限制）
+  widenTimer = window.setTimeout(async () => {
+    if (closed) return;
+    try {
+      const snap = await get(queueRootRef);
+      if (snap.exists()) {
+        await tryMatchFromMap(snap.val() as Record<string, RankedMatchQueueEntry>);
+      } else {
+        params.onQueueCountChange?.(1, true);
+      }
+    } catch {
+      // 忽略重查例外
+    }
+  }, MATCH_WIDE_AFTER_MS + 150);
+
+  return cleanup;
 }

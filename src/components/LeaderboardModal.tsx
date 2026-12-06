@@ -6,11 +6,13 @@ import {
   CloudOff,
   Crown,
   ExternalLink,
+  Flag,
   Flame,
   Globe,
   LogIn,
   RefreshCw,
   Settings2,
+  Shield,
   ShieldCheck,
   Skull,
   Target,
@@ -22,19 +24,24 @@ import {
   LeaderboardMetric,
   LeaderboardProfileDoc,
   LeaderboardScope,
+  ModerationReportReason,
   RosterClassMeta
 } from '../types';
 import { UseCloudSyncResult } from '../hooks/useCloudSync';
 import {
   fetchLeaderboard,
   fetchRosterClasses,
-  LeaderboardIndexRequiredError
+  LeaderboardIndexRequiredError,
+  moderateUserAccount,
+  submitModerationReport
 } from '../firebase/cloudService';
 import {
   computeQualifiedAccuracy,
   getIsoWeekKey,
   MIN_ACCURACY_LEADERBOARD_ANSWERS
 } from '../firebase/helpers';
+import { REPORT_REASON_LABELS } from '../utils/moderation';
+import { getRankTierMeta, INITIAL_ELO } from '../utils/rankedElo';
 
 interface LeaderboardModalProps {
   open: boolean;
@@ -75,6 +82,12 @@ const METRIC_META: Record<
     shortLabel: '勝率',
     desc: `累計測驗作答達 ${MIN_ACCURACY_LEADERBOARD_ANSWERS} 題以上之整體答對率排行`,
     unit: '%'
+  },
+  elo: {
+    label: '賽季段位',
+    shortLabel: '段位',
+    desc: 'F13 排位賽 Elo 段位積分排行（見習→青銅→白銀→黃金→死神）',
+    unit: '分'
   }
 };
 
@@ -87,6 +100,7 @@ function getEntryMetricValue(entry: LeaderboardProfileDoc, metric: LeaderboardMe
   if (metric === 'weekly') return entry.weeklyCorrect;
   if (metric === 'combo') return entry.maxCombo;
   if (metric === 'mastered') return entry.masteredCount;
+  if (metric === 'elo') return entry.eloRating ?? INITIAL_ELO;
   return entry.qualifiedAccuracy ?? computeQualifiedAccuracy(entry.totalQuizAnswered, entry.totalQuizCorrect);
 }
 
@@ -94,6 +108,11 @@ function formatPrimaryMetric(entry: LeaderboardProfileDoc, metric: LeaderboardMe
   if (metric === 'weekly') return `${entry.weeklyCorrect} 題`;
   if (metric === 'combo') return `${entry.maxCombo} 連斬`;
   if (metric === 'mastered') return `${entry.masteredCount} 則`;
+  if (metric === 'elo') {
+    const elo = entry.eloRating ?? INITIAL_ELO;
+    const tier = getRankTierMeta(elo);
+    return `${tier.emoji} ${elo} 分`;
+  }
   const val = getEntryMetricValue(entry, 'accuracy');
   return val >= 0 ? formatAccuracyTenths(val) : '未達標';
 }
@@ -112,6 +131,10 @@ function formatSecondaryMetric(entry: LeaderboardProfileDoc, metric: Leaderboard
   if (metric === 'mastered') {
     return `全 10 冊・最高 ${entry.maxCombo} 連斬`;
   }
+  if (metric === 'elo') {
+    const tier = getRankTierMeta(entry.eloRating ?? INITIAL_ELO);
+    return `${tier.label}・${entry.battleWins ?? 0} 勝 / ${entry.battlePlayed ?? 0} 場`;
+  }
   return `累計 ${entry.totalQuizCorrect} / ${entry.totalQuizAnswered} 題`;
 }
 
@@ -125,6 +148,7 @@ function formatGapText(
   if (metric === 'weekly') return `距離上一名還差 ${diff} 題`;
   if (metric === 'combo') return `距離上一名還差 ${diff} 連斬`;
   if (metric === 'mastered') return `距離上一名還差 ${diff} 則觀念`;
+  if (metric === 'elo') return `距離上一名還差 ${diff} 排位積分`;
   const pctDiff = (diff / 10).toFixed(1);
   return `距離上一名還差 ${pctDiff}%`;
 }
@@ -148,6 +172,16 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [indexHelpUrl, setIndexHelpUrl] = useState<string | null>(null);
   const [enablingOptIn, setEnablingOptIn] = useState(false);
+
+  // F13 檢舉與教師即時處置狀態（須置於早退 return 之前）
+  const [reportTarget, setReportTarget] = useState<LeaderboardProfileDoc | null>(null);
+  const [reportReason, setReportReason] = useState<ModerationReportReason>('inappropriate_nickname');
+  const [reportNote, setReportNote] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [modTarget, setModTarget] = useState<LeaderboardProfileDoc | null>(null);
+  const [modCustomName, setModCustomName] = useState('');
+  const [modBusy, setModBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // 每次開啟視窗時，若有歸班且先前無班級則自動導向本班，若為老師則順便載入可巡視班級清單
   useEffect(() => {
@@ -239,6 +273,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     }
     if (metric === 'combo') return p.stats.maxCombo;
     if (metric === 'mastered') return p.stats.masteredCount;
+    if (metric === 'elo') return p.competitive?.eloRating ?? INITIAL_ELO;
     return computeQualifiedAccuracy(p.stats.totalQuizAnswered, p.stats.totalQuizCorrect);
   }, [cloud.profile, metric, weekKey]);
 
@@ -278,7 +313,63 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     if (m === 'weekly') return <Calendar size={14} />;
     if (m === 'combo') return <Flame size={14} />;
     if (m === 'mastered') return <Skull size={14} />;
+    if (m === 'elo') return <Crown size={14} />;
     return <Target size={14} />;
+  };
+
+  const handleSubmitReport = async () => {
+    if (!reportTarget || !cloud.profile) return;
+    setSubmittingReport(true);
+    setActionNotice(null);
+    try {
+      await submitModerationReport({
+        targetUid: reportTarget.uid,
+        targetNickname: reportTarget.nickname,
+        targetClassId: reportTarget.classId,
+        reporterUid: cloud.profile.uid,
+        reporterNickname: cloud.profile.nickname,
+        reason: reportReason,
+        note: reportNote,
+        source: 'leaderboard'
+      });
+      setActionNotice(`已送出對「${reportTarget.nickname}」的檢舉，將交由教師後台審核處置。`);
+      setReportTarget(null);
+      setReportNote('');
+    } catch {
+      setActionNotice('檢舉送出失敗，請確認網路連線後再試。');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const handleTeacherModerate = async (opts: {
+    resetNickname?: boolean;
+    customNickname?: string;
+    lockNickname?: boolean;
+    banFromLeaderboard?: boolean;
+  }) => {
+    if (!modTarget || !cloud.user?.email) return;
+    setModBusy(true);
+    setActionNotice(null);
+    try {
+      const res = await moderateUserAccount({
+        targetUid: modTarget.uid,
+        teacherEmail: cloud.user.email,
+        ...opts
+      });
+      setActionNotice(
+        `已處置玩家：目前暱稱「${res.nickname}」${res.nicknameLocked ? '（已鎖定）' : ''}${
+          res.isBannedFromLeaderboard ? '・已暫停上榜' : ''
+        }。`
+      );
+      setModTarget(null);
+      setModCustomName('');
+      void loadBoard(true);
+    } catch (err) {
+      setActionNotice(err instanceof Error ? err.message : '教師處置失敗，請稍後再試。');
+    } finally {
+      setModBusy(false);
+    }
   };
 
   return (
@@ -425,22 +516,149 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 </div>
               )}
 
-              {/* 四榜指標切換 */}
-              <div className="lb-metric-grid" role="tablist" aria-label="排行指標">
-                {(['weekly', 'combo', 'mastered', 'accuracy'] as LeaderboardMetric[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="tab"
-                    aria-selected={metric === m}
-                    className={`lb-metric-btn ${metric === m ? 'active' : ''}`}
-                    onClick={() => setMetric(m)}
-                  >
-                    {renderMetricIcon(m)}
-                    <span>{METRIC_META[m].label}</span>
-                  </button>
-                ))}
+              {/* 五榜指標切換（含 F13 賽季段位榜） */}
+              <div className="lb-metric-grid five-cols" role="tablist" aria-label="排行指標">
+                {(['weekly', 'combo', 'mastered', 'accuracy', 'elo'] as LeaderboardMetric[]).map(
+                  (m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="tab"
+                      aria-selected={metric === m}
+                      className={`lb-metric-btn ${metric === m ? 'active' : ''}`}
+                      onClick={() => setMetric(m)}
+                    >
+                      {renderMetricIcon(m)}
+                      <span>{METRIC_META[m].label}</span>
+                    </button>
+                  )
+                )}
               </div>
+
+              {actionNotice && <div className="backup-notice">{actionNotice}</div>}
+
+              {/* 檢舉表單內嵌卡 */}
+              {reportTarget && (
+                <div className="lb-mod-panel">
+                  <div className="lb-mod-head">
+                    <strong>
+                      <Flag size={14} className="icon-red" /> 檢舉玩家「{reportTarget.nickname}」
+                    </strong>
+                    <button
+                      type="button"
+                      className="text-link-btn"
+                      onClick={() => setReportTarget(null)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                  <div className="export-scope-pills">
+                    {(
+                      ['inappropriate_nickname', 'suspected_cheating', 'other'] as ModerationReportReason[]
+                    ).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`choice-pill ${reportReason === r ? 'active' : ''}`}
+                        onClick={() => setReportReason(r)}
+                      >
+                        {REPORT_REASON_LABELS[r]}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    className="export-text-input"
+                    maxLength={120}
+                    value={reportNote}
+                    onChange={(e) => setReportNote(e.target.value)}
+                    placeholder="選填補充說明（例如不雅字眼或異常現象）..."
+                  />
+                  <button
+                    type="button"
+                    className="primary-btn compact full-width"
+                    disabled={submittingReport}
+                    onClick={() => void handleSubmitReport()}
+                  >
+                    {submittingReport ? '送出中...' : '送出檢舉交由教師審核'}
+                  </button>
+                </div>
+              )}
+
+              {/* 教師即時處置直管面板 */}
+              {cloud.isTeacher && modTarget && (
+                <div className="lb-mod-panel teacher">
+                  <div className="lb-mod-head">
+                    <strong>
+                      <Shield size={14} className="icon-indigo" /> 教師直管「{modTarget.nickname}」
+                    </strong>
+                    <button
+                      type="button"
+                      className="text-link-btn"
+                      onClick={() => setModTarget(null)}
+                    >
+                      關閉
+                    </button>
+                  </div>
+                  <div className="lb-mod-actions">
+                    <button
+                      type="button"
+                      className="secondary-btn compact"
+                      disabled={modBusy}
+                      onClick={() =>
+                        void handleTeacherModerate({ resetNickname: true, lockNickname: true })
+                      }
+                    >
+                      重置為預設匿名並鎖定
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-btn danger-ghost compact-btn"
+                      disabled={modBusy}
+                      onClick={() => void handleTeacherModerate({ banFromLeaderboard: true })}
+                    >
+                      暫停公開上榜（踢榜）
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-btn compact"
+                      disabled={modBusy}
+                      onClick={() =>
+                        void handleTeacherModerate({
+                          resetNickname: true,
+                          lockNickname: true,
+                          banFromLeaderboard: true
+                        })
+                      }
+                    >
+                      重置＋鎖定＋踢榜
+                    </button>
+                  </div>
+                  <div className="lb-mod-rename-row">
+                    <input
+                      type="text"
+                      className="export-text-input"
+                      maxLength={16}
+                      value={modCustomName}
+                      onChange={(e) => setModCustomName(e.target.value)}
+                      placeholder="或輸入自訂新暱稱（並鎖定）..."
+                    />
+                    <button
+                      type="button"
+                      className="secondary-btn compact"
+                      disabled={modBusy || !modCustomName.trim()}
+                      onClick={() =>
+                        void handleTeacherModerate({
+                          customNickname: modCustomName.trim(),
+                          lockNickname: true
+                        })
+                      }
+                    >
+                      改名並鎖定
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="lb-metric-meta-row">
                 <span>{currentMetricMeta.desc}</span>
@@ -558,6 +776,40 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                           <div className="lb-podium-sub">
                             {formatSecondaryMetric(entry, metric)}
                           </div>
+                          {!isMe && (
+                            <div className="lb-entry-mod-row">
+                              {cloud.isTeacher ? (
+                                <button
+                                  type="button"
+                                  className="lb-micro-btn teacher"
+                                  onClick={() => {
+                                    setReportTarget(null);
+                                    setModTarget(entry);
+                                    setModCustomName('');
+                                  }}
+                                  title="教師即時改名／鎖定／踢榜"
+                                >
+                                  <Shield size={11} />
+                                  <span>管理</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="lb-micro-btn"
+                                  onClick={() => {
+                                    setModTarget(null);
+                                    setReportTarget(entry);
+                                    setReportReason('inappropriate_nickname');
+                                    setReportNote('');
+                                  }}
+                                  title="檢舉不雅暱稱或疑似作弊"
+                                >
+                                  <Flag size={11} />
+                                  <span>檢舉</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -584,9 +836,40 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                                 {formatSecondaryMetric(entry, metric)}
                               </span>
                             </div>
-                            <strong className="lb-row-score">
-                              {formatPrimaryMetric(entry, metric)}
-                            </strong>
+                            <div className="lb-row-right-group">
+                              <strong className="lb-row-score">
+                                {formatPrimaryMetric(entry, metric)}
+                              </strong>
+                              {!isMe &&
+                                (cloud.isTeacher ? (
+                                  <button
+                                    type="button"
+                                    className="lb-micro-btn teacher"
+                                    onClick={() => {
+                                      setReportTarget(null);
+                                      setModTarget(entry);
+                                      setModCustomName('');
+                                    }}
+                                    title="教師即時管理此玩家"
+                                  >
+                                    <Shield size={11} />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="lb-micro-btn"
+                                    onClick={() => {
+                                      setModTarget(null);
+                                      setReportTarget(entry);
+                                      setReportReason('inappropriate_nickname');
+                                      setReportNote('');
+                                    }}
+                                    title="檢舉此玩家"
+                                  >
+                                    <Flag size={11} />
+                                  </button>
+                                ))}
+                            </div>
                           </div>
                         );
                       })}

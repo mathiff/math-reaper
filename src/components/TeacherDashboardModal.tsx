@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  Flag,
   Printer,
   RefreshCw,
   Share2,
@@ -22,6 +23,7 @@ import {
   BookGlobalStatsDoc,
   ClassStatsDoc,
   ConceptItem,
+  ModerationReportDoc,
   ReadyBookId,
   RosterClassMeta,
   RosterEntry,
@@ -33,11 +35,16 @@ import {
   fetchBattleAppConfig,
   fetchBookGlobalStats,
   fetchClassStats,
+  fetchModerationReports,
+  fetchRestrictedLeaderboardProfiles,
   fetchRosterByClass,
   fetchRosterClasses,
+  moderateUserAccount,
+  resolveModerationReport,
   updateBattleAppConfig
 } from '../firebase/cloudService';
 import { normalizeCounters, parseRosterText } from '../firebase/helpers';
+import { REPORT_REASON_LABELS } from '../utils/moderation';
 import { MathText } from './MathText';
 
 interface TeacherDashboardModalProps {
@@ -69,7 +76,24 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
   onExportConcepts,
   onOpenBattle
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'stats' | 'roster' | 'battle'>('stats');
+  const [activeSubTab, setActiveSubTab] = useState<'stats' | 'roster' | 'battle' | 'moderation'>('stats');
+
+  // F13 檢舉與安全審核狀態
+  const [modReports, setModReports] = useState<ModerationReportDoc[]>([]);
+  const [restrictedUsers, setRestrictedUsers] = useState<
+    Array<{
+      uid: string;
+      nickname: string;
+      classId: string | null;
+      isBannedFromLeaderboard: boolean;
+      nicknameLocked: boolean;
+      updatedAt: string;
+    }>
+  >([]);
+  const [reportFilter, setReportFilter] = useState<'pending' | 'all'>('pending');
+  const [loadingMod, setLoadingMod] = useState(false);
+  const [modNotice, setModNotice] = useState<string | null>(null);
+  const [modActionBusyId, setModActionBusyId] = useState<string | null>(null);
 
   // F12 即時對戰防外流權限控制
   const [battleConfig, setBattleConfig] = useState<BattleAppConfig>({
@@ -130,11 +154,38 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
     }
   };
 
+  const loadModerationData = async () => {
+    setLoadingMod(true);
+    setModNotice(null);
+    try {
+      const [reports, restricted] = await Promise.all([
+        fetchModerationReports(),
+        fetchRestrictedLeaderboardProfiles()
+      ]);
+      setModReports(reports);
+      setRestrictedUsers(restricted);
+    } catch (err) {
+      console.error('[TeacherDashboard] 讀取審核佇列失敗', err);
+      setModNotice('無法讀取檢舉審核佇列，請確認教師帳號權限。');
+    } finally {
+      setLoadingMod(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open || activeSubTab !== 'moderation') return;
+    void loadModerationData();
+  }, [open, activeSubTab]);
+
   useEffect(() => {
     if (!open) return;
     loadRosterClasses();
     fetchBattleAppConfig(true)
       .then((cfg) => setBattleConfig(cfg))
+      .catch(() => {});
+    // 預載待處理檢舉數顯示紅點徽章
+    fetchModerationReports()
+      .then((r) => setModReports(r))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -352,6 +403,73 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
     }
   };
 
+  const pendingReportCount = modReports.filter((r) => r.status === 'pending').length;
+  const visibleModReports =
+    reportFilter === 'pending'
+      ? modReports.filter((r) => r.status === 'pending')
+      : modReports;
+
+  const handleResolveReportWithAction = async (
+    report: ModerationReportDoc,
+    opts: { resetNickname?: boolean; lockNickname?: boolean; banFromLeaderboard?: boolean }
+  ) => {
+    setModActionBusyId(report.id);
+    setModNotice(null);
+    try {
+      const res = await moderateUserAccount({
+        targetUid: report.targetUid,
+        teacherEmail,
+        reportId: report.id,
+        ...opts
+      });
+      setModNotice(
+        `已處置「${report.targetNickname}」→ 目前暱稱「${res.nickname}」${
+          res.nicknameLocked ? '（已鎖定）' : ''
+        }${res.isBannedFromLeaderboard ? '・已暫停上榜' : ''}`
+      );
+      await loadModerationData();
+    } catch {
+      setModNotice('處置失敗，請稍後再試。');
+    } finally {
+      setModActionBusyId(null);
+    }
+  };
+
+  const handleDismissReport = async (report: ModerationReportDoc) => {
+    setModActionBusyId(report.id);
+    setModNotice(null);
+    try {
+      await resolveModerationReport(report.id, 'dismissed', teacherEmail, '教師核駁結案');
+      setModNotice(`已將檢舉案件（${report.targetNickname}）標記為核駁結案。`);
+      await loadModerationData();
+    } catch {
+      setModNotice('結案更新失敗，請稍後再試。');
+    } finally {
+      setModActionBusyId(null);
+    }
+  };
+
+  const handleRestoreRestrictedUser = async (
+    targetUid: string,
+    updates: { lockNickname?: boolean; banFromLeaderboard?: boolean }
+  ) => {
+    setModActionBusyId(targetUid);
+    setModNotice(null);
+    try {
+      await moderateUserAccount({
+        targetUid,
+        teacherEmail,
+        ...updates
+      });
+      setModNotice('已更新該帳號的限制狀態。');
+      await loadModerationData();
+    } catch {
+      setModNotice('解除限制失敗，請稍後再試。');
+    } finally {
+      setModActionBusyId(null);
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet teacher-modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -399,6 +517,18 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
             >
               <Zap size={15} />
               <span>對戰權限</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'moderation'}
+              className={`share-mode-btn ${activeSubTab === 'moderation' ? 'active' : ''}`}
+              onClick={() => setActiveSubTab('moderation')}
+            >
+              <Flag size={15} />
+              <span>
+                安全審核{pendingReportCount > 0 ? ` (${pendingReportCount})` : ''}
+              </span>
             </button>
           </div>
 
@@ -713,7 +843,7 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
                 )}
               </div>
             </div>
-          ) : (
+          ) : activeSubTab === 'battle' ? (
             <div className="teacher-panel-stack">
               <div className="cloud-info-box">
                 <div className="cloud-info-head">
@@ -778,6 +908,203 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
                   <span>前往死神即時對戰（開啟老師主持投影房）</span>
                 </button>
               )}
+            </div>
+          ) : (
+            <div className="teacher-panel-stack">
+              <div className="cloud-info-box">
+                <div className="cloud-info-head">
+                  <Shield size={16} />
+                  <strong>F13 不雅暱稱／異常作弊審核佇列</strong>
+                </div>
+                <p>
+                  除了此處審核學生檢舉外，老師在「🏆 死神排行榜」中點任意玩家旁的「🛡️ 管理」也能當場改名、鎖定暱稱或踢出排行榜，即時生效！
+                </p>
+              </div>
+
+              <div className="teacher-summary-bar">
+                <div className="teacher-filter-row">
+                  <button
+                    type="button"
+                    className={`choice-pill ${reportFilter === 'pending' ? 'active' : ''}`}
+                    onClick={() => setReportFilter('pending')}
+                  >
+                    待處理（{pendingReportCount}）
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${reportFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setReportFilter('all')}
+                  >
+                    全部案件（{modReports.length}）
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-btn compact"
+                  disabled={loadingMod}
+                  onClick={() => void loadModerationData()}
+                >
+                  <RefreshCw size={13} className={loadingMod ? 'spin-icon' : ''} />
+                  <span>重整佇列</span>
+                </button>
+              </div>
+
+              {modNotice && <div className="backup-notice">{modNotice}</div>}
+
+              {loadingMod ? (
+                <div className="empty-state">讀取審核資料中...</div>
+              ) : visibleModReports.length === 0 ? (
+                <div className="empty-state">
+                  {reportFilter === 'pending'
+                    ? '目前沒有待處理的檢舉案件，校園排行榜一切乾淨！'
+                    : '尚無任何檢舉紀錄。'}
+                </div>
+              ) : (
+                <div className="mod-report-list">
+                  {visibleModReports.map((rpt) => {
+                    const busyRow = modActionBusyId === rpt.id;
+                    return (
+                      <div key={rpt.id} className={`mod-report-card status-${rpt.status}`}>
+                        <div className="mrc-head">
+                          <div>
+                            <strong>被檢舉：{rpt.targetNickname}</strong>
+                            {rpt.targetClassId && (
+                              <span className="lb-class-pill">{rpt.targetClassId}</span>
+                            )}
+                          </div>
+                          <span className={`mrc-status ${rpt.status}`}>
+                            {rpt.status === 'pending'
+                              ? '待處理'
+                              : rpt.status === 'resolved'
+                                ? '已處置'
+                                : '已核駁'}
+                          </span>
+                        </div>
+                        <div className="mrc-meta">
+                          <span>原因：{REPORT_REASON_LABELS[rpt.reason]}</span>
+                          <span>來源：{rpt.source === 'battle' ? '即時對戰' : '排行榜'}</span>
+                          <span>檢舉人：{rpt.reporterNickname}</span>
+                        </div>
+                        {rpt.note && <p className="mrc-note">補充說明：{rpt.note}</p>}
+                        {rpt.actionTaken && (
+                          <p className="mrc-action-log">處置結果：{rpt.actionTaken}</p>
+                        )}
+                        {rpt.status === 'pending' && (
+                          <div className="lb-mod-actions">
+                            <button
+                              type="button"
+                              className="secondary-btn compact"
+                              disabled={busyRow}
+                              onClick={() =>
+                                void handleResolveReportWithAction(rpt, {
+                                  resetNickname: true,
+                                  lockNickname: true
+                                })
+                              }
+                            >
+                              重置暱稱＋鎖定
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost-btn danger-ghost compact-btn"
+                              disabled={busyRow}
+                              onClick={() =>
+                                void handleResolveReportWithAction(rpt, {
+                                  banFromLeaderboard: true
+                                })
+                              }
+                            >
+                              暫停上榜
+                            </button>
+                            <button
+                              type="button"
+                              className="primary-btn compact"
+                              disabled={busyRow}
+                              onClick={() =>
+                                void handleResolveReportWithAction(rpt, {
+                                  resetNickname: true,
+                                  lockNickname: true,
+                                  banFromLeaderboard: true
+                                })
+                              }
+                            >
+                              重置＋鎖定＋踢榜
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost-btn compact-btn"
+                              disabled={busyRow}
+                              onClick={() => void handleDismissReport(rpt)}
+                            >
+                              核駁結案
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* 已受限名單管理 */}
+              <div className="mod-restricted-section">
+                <div className="mrc-head">
+                  <strong>已受限帳號名單（{restrictedUsers.length} 人）</strong>
+                </div>
+                {restrictedUsers.length === 0 ? (
+                  <p className="modal-sub">目前沒有被鎖定暱稱或暫停上榜的學生。</p>
+                ) : (
+                  <div className="mod-report-list">
+                    {restrictedUsers.map((u) => {
+                      const busyU = modActionBusyId === u.uid;
+                      return (
+                        <div key={u.uid} className="mod-report-card">
+                          <div className="mrc-head">
+                            <div>
+                              <strong>{u.nickname}</strong>
+                              {u.classId && <span className="lb-class-pill">{u.classId}</span>}
+                            </div>
+                            <div className="mrc-tags">
+                              {u.nicknameLocked && <span className="mrc-status pending">暱稱鎖定</span>}
+                              {u.isBannedFromLeaderboard && (
+                                <span className="mrc-status dismissed">暫停上榜</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="lb-mod-actions">
+                            {u.nicknameLocked && (
+                              <button
+                                type="button"
+                                className="secondary-btn compact"
+                                disabled={busyU}
+                                onClick={() =>
+                                  void handleRestoreRestrictedUser(u.uid, { lockNickname: false })
+                                }
+                              >
+                                解鎖暱稱
+                              </button>
+                            )}
+                            {u.isBannedFromLeaderboard && (
+                              <button
+                                type="button"
+                                className="secondary-btn compact"
+                                disabled={busyU}
+                                onClick={() =>
+                                  void handleRestoreRestrictedUser(u.uid, {
+                                    banFromLeaderboard: false
+                                  })
+                                }
+                              >
+                                恢復公開上榜
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

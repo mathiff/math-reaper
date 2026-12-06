@@ -7578,3 +7578,399 @@ textarea {
 .gcl-name {
   color: var(--text);
 }
+
+
+/* ============================================================================
+   F13：排位賽（段位積分）＋檢舉與安全審核機制
+   ============================================================================ */
+
+/* AccountModal：賽季段位跨兩欄卡片 */
+.cloud-stat-tile.span-2 {
+  grid-column: span 2;
+}
+
+.cst-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* LeaderboardModal：五榜按鈕網格（含賽季段位） */
+.lb-metric-grid.five-cols {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 460px) {
+  .lb-metric-grid.five-cols {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 排行榜內嵌檢舉與教師直管面板 */
+.lb-mod-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-card));
+}
+
+.lb-mod-panel.teacher {
+  border-color: color-mix(in srgb, var(--indigo) 45%, var(--border));
+  background: color-mix(in srgb, var(--indigo-soft) 45%, var(--bg-card));
+}
+
+.lb-mod-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.lb-mod-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lb-mod-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.lb-mod-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lb-mod-rename-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-row-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lb-micro-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.lb-micro-btn:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: var(--accent-soft);
+}
+
+.lb-micro-btn.teacher {
+  color: var(--indigo);
+  border-color: color-mix(in srgb, var(--indigo) 38%, var(--border));
+  background: var(--indigo-soft);
+}
+
+.lb-micro-btn.teacher:hover {
+  border-color: var(--indigo);
+  background: color-mix(in srgb, var(--indigo) 20%, transparent);
+}
+
+.lb-entry-mod-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 2px 0;
+}
+
+/* BattleModal：排位賽大廳與段位英雄卡 */
+.ranked-lobby-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.ranked-tier-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+}
+
+.ranked-tier-hero.tier-apprentice {
+  border-color: color-mix(in srgb, var(--text-muted) 45%, var(--border));
+}
+
+.ranked-tier-hero.tier-bronze {
+  border-color: color-mix(in srgb, #b45309 50%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #b45309 12%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+.ranked-tier-hero.tier-silver {
+  border-color: color-mix(in srgb, #64748b 55%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #64748b 14%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+.ranked-tier-hero.tier-gold {
+  border-color: color-mix(in srgb, var(--amber) 60%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--amber) 16%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+.ranked-tier-hero.tier-reaper {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 18%, var(--bg-card)),
+    color-mix(in srgb, var(--indigo) 12%, var(--bg-card))
+  );
+}
+
+.rth-emoji {
+  font-size: 2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.rth-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rth-season {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.rth-info strong {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.rth-sub {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.ranked-searching-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-card));
+}
+
+.rsb-spinner-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rsb-spinner-row strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.rsb-spinner-row span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.ranked-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 排位賽結算 Elo 變動卡 */
+.ranked-elo-delta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+}
+
+.ranked-elo-delta-card.up {
+  border-color: color-mix(in srgb, var(--green) 55%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--green) 14%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+.ranked-elo-delta-card.down {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 12%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+.redc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.redc-nums {
+  font-size: 1.15rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ranked-elo-delta-card.up .redc-nums {
+  color: var(--green);
+}
+
+.ranked-elo-delta-card.down .redc-nums {
+  color: var(--accent);
+}
+
+.bfb-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* TeacherDashboardModal：安全審核佇列與已受限名單 */
+.mod-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mod-report-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.mrc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mrc-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mrc-status {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.mrc-status.pending {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.mrc-status.resolved {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.mrc-status.dismissed {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.mrc-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.mrc-note {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.mrc-action-log {
+  font-size: 0.75rem;
+  color: var(--green);
+  font-weight: 700;
+}
+
+.mod-restricted-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.mod-restricted-section h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}

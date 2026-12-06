@@ -248,8 +248,8 @@ export interface LeaderboardProfileDoc {
 /** F11 排行榜範圍（本班／全站 Top 20） */
 export type LeaderboardScope = 'class' | 'global';
 
-/** F11 排行榜指標（本週答對／最高連斬／總斬獲／精準勝率） */
-export type LeaderboardMetric = 'weekly' | 'combo' | 'mastered' | 'accuracy';
+/** F11 排行榜指標（本週答對／最高連斬／總斬獲／精準勝率／F13 賽季段位） */
+export type LeaderboardMetric = 'weekly' | 'combo' | 'mastered' | 'accuracy' | 'elo';
 
 export interface LeaderboardQueryResult {
   entries: LeaderboardProfileDoc[];
@@ -330,6 +330,8 @@ export interface BattleRoomMeta {
   autoAdvance: boolean;
   /** 開房時之權限快照（供未歸班玩家入房檢查） */
   accessPolicy: BattleAccessPolicy;
+  /** F13 是否為計入 Elo 段位積分之排位賽 */
+  isRanked?: boolean;
   createdAt: number;
   roundNo: number;
 }
@@ -349,6 +351,9 @@ export interface BattlePlayer {
   nickname: string;
   avatarEmoji: string;
   classId: string | null;
+  /** F13 玩家賽前 Elo 積分與段位快照（供排位賽配對與結算計算積分變動） */
+  eloRating?: number;
+  rankTier?: UserCompetitiveMeta['rankTier'];
   team: BattleTeam;
   ready: boolean;
   online: boolean;
@@ -469,4 +474,48 @@ export interface GsatPracticePreset {
   codes?: string[];
   codeLabel?: string;
   focusQuestionId?: string;
+}
+
+
+/* ==========================================================================
+   F13：排位賽（Elo 段位配對）＋檢舉與安全審核機制
+   ========================================================================== */
+
+export type RankTierId = UserCompetitiveMeta['rankTier'];
+
+export type ModerationReportReason = 'inappropriate_nickname' | 'suspected_cheating' | 'other';
+
+export type ModerationReportStatus = 'pending' | 'resolved' | 'dismissed';
+
+export type ModerationSourceContext = 'leaderboard' | 'battle' | 'teacher_direct';
+
+/** 寫入 Firestore moderation_reports/{reportId} 的檢舉案件 */
+export interface ModerationReportDoc {
+  id: string;
+  targetUid: string;
+  targetNickname: string;
+  targetClassId: string | null;
+  reporterUid: string;
+  reporterNickname: string;
+  reason: ModerationReportReason;
+  note: string;
+  source: ModerationSourceContext;
+  status: ModerationReportStatus;
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  actionTaken?: string;
+}
+
+/** RTDB matchmaking/{scopeKey}/{uid} 同段位隨機配對佇列條目 */
+export interface RankedMatchQueueEntry {
+  uid: string;
+  nickname: string;
+  avatarEmoji: string;
+  classId: string | null;
+  eloRating: number;
+  rankTier: RankTierId;
+  scopeKey: string;
+  createdAt: number;
+  matchedRoomCode?: string;
 }

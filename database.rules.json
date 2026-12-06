@@ -38,6 +38,15 @@
           }
         }
       }
+    },
+    "matchmaking": {
+      "$scopeKey": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && (auth.uid === $uid || (data.exists() && newData.exists() && newData.child('matchedRoomCode').isString()))",
+          ".validate": "!newData.exists() || (newData.child('uid').val() === $uid && newData.child('eloRating').isNumber())"
+        }
+      }
     }
   }
 }

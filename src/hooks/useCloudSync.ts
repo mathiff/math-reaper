@@ -28,6 +28,7 @@ import {
   updateUserPreferences
 } from '../firebase/cloudService';
 import { detectInAppBrowser } from '../utils/inAppBrowser';
+import { EloDeltaResult } from '../utils/rankedElo';
 
 interface UseCloudSyncOptions {
   store: StudyStore;
@@ -55,7 +56,10 @@ export interface UseCloudSyncResult {
     items: QuizAnswerBatchItem[],
     sessionMaxCombo: number
   ) => Promise<void>;
-  reportBattleOutcome: (won: boolean) => Promise<void>;
+  reportBattleOutcome: (
+    won: boolean,
+    ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+  ) => Promise<EloDeltaResult | null>;
   clearError: () => void;
 }
 
@@ -266,7 +270,8 @@ export function useCloudSync({
       } catch (err) {
         console.error('[MathReaper CloudSync] 更新個人偏好失敗', err);
         setSyncState('error');
-        setErrorMessage('儲存暱稱與排行榜設定失敗，請稍後再試。');
+        const msg = err instanceof Error && err.message ? err.message : '儲存暱稱與排行榜設定失敗，請稍後再試。';
+        setErrorMessage(msg);
         return false;
       }
     },
@@ -299,13 +304,22 @@ export function useCloudSync({
   );
 
   const reportBattleOutcome = useCallback(
-    async (won: boolean) => {
-      if (!isFirebaseConfigured || !user || !profileRef.current) return;
+    async (
+      won: boolean,
+      ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+    ): Promise<EloDeltaResult | null> => {
+      if (!isFirebaseConfigured || !user || !profileRef.current) return null;
       try {
-        const updated = await recordBattleOutcome(profileRef.current, won);
+        const { profile: updated, eloDelta } = await recordBattleOutcome(
+          profileRef.current,
+          won,
+          ranked
+        );
         setProfile(updated);
+        return eloDelta;
       } catch (err) {
         console.error('[MathReaper CloudSync] 對戰戰績累計失敗', err);
+        return null;
       }
     },
     [user]
