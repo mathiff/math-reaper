@@ -21,7 +21,7 @@ import {
   Zap
 } from 'lucide-react';
 import { BOOKS_BY_ID, curriculumData, READY_BOOKS } from './data/books';
-import { ConceptItem, QuizAnswerBatchItem, ReadyBookId, TabId } from './types';
+import { ConceptItem, GsatPracticePreset, QuizAnswerBatchItem, ReadyBookId, TabId } from './types';
 import { useStudyProgress } from './hooks/useStudyProgress';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useGlobalBookStats } from './hooks/useGlobalBookStats';
@@ -37,6 +37,7 @@ import { TeacherDashboardModal } from './components/TeacherDashboardModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { BattleModal } from './components/BattleModal';
 import { ExportModal } from './components/ExportModal';
+import { GsatPracticeModal } from './components/GsatPracticeModal';
 import { PwaOfflineBanner, PwaUpdateToast } from './components/PwaStatusBar';
 import { ExamPackId } from './data/examPacks';
 import { ExportLaunchPreset } from './utils/exportBuilder';
@@ -96,6 +97,8 @@ export const App: React.FC = () => {
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportPreset, setExportPreset] = useState<ExportLaunchPreset | null>(null);
+  const [showGsatModal, setShowGsatModal] = useState(false);
+  const [gsatPreset, setGsatPreset] = useState<GsatPracticePreset | null>(null);
   const [showBattleModal, setShowBattleModal] = useState<boolean>(() =>
     Boolean(initialDeepLink?.roomCode)
   );
@@ -256,6 +259,29 @@ export const App: React.FC = () => {
   const handleOpenExport = (preset?: ExportLaunchPreset) => {
     setExportPreset(preset ?? null);
     setShowExportModal(true);
+  };
+
+  const handleOpenGsatPractice = (preset?: GsatPracticePreset) => {
+    setGsatPreset(preset ?? null);
+    setShowGsatModal(true);
+  };
+
+  const handleJumpToConceptFromGsat = (concept: ConceptItem) => {
+    setShowGsatModal(false);
+    clearUrlSearchParams();
+    const targetBookId = concept.bookId as ReadyBookId;
+    if (targetBookId in BOOKS_BY_ID && targetBookId !== activeBookId) {
+      setActiveBookId(targetBookId);
+      try {
+        window.localStorage.setItem(ACTIVE_BOOK_STORAGE_KEY, targetBookId);
+      } catch {
+        // 忽略儲存例外
+      }
+    }
+    setListUnitFilter(concept.unitNumber);
+    setListStatusFilter('all');
+    setFocusConceptId(concept.id);
+    setActiveTab('list');
   };
 
   const handleReset = () => {
@@ -430,6 +456,7 @@ export const App: React.FC = () => {
             onStartDueQuiz={handleStartDueQuiz}
             onStartDueFlashcard={handleStartDueFlashcard}
             onOpenDueList={handleOpenDueList}
+            onOpenGsatPractice={handleOpenGsatPractice}
           />
         )}
 
@@ -449,6 +476,7 @@ export const App: React.FC = () => {
             onSaveNote={saveNote}
             onShareConcept={handleShareConcept}
             onOpenExport={handleOpenExport}
+            onOpenGsatPractice={handleOpenGsatPractice}
           />
         )}
 
@@ -467,6 +495,7 @@ export const App: React.FC = () => {
             ensureGlobalBookStats={globalBookStats.ensureBooksLoaded}
             onShareQuiz={handleShareQuiz}
             onOpenBattle={() => setShowBattleModal(true)}
+            onOpenGsatPractice={handleOpenGsatPractice}
           />
         )}
 
@@ -491,6 +520,12 @@ export const App: React.FC = () => {
         activeBookId={activeBookId}
         preset={exportPreset}
         getRecord={getRecord}
+      />
+      <GsatPracticeModal
+        open={showGsatModal}
+        onClose={() => setShowGsatModal(false)}
+        preset={gsatPreset}
+        onJumpToConcept={handleJumpToConceptFromGsat}
       />
       <HelpModal open={showHelpModal} onClose={() => setShowHelpModal(false)} />
       <AccountModal

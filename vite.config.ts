@@ -13,13 +13,36 @@ export default defineConfig({
       manifest: false,
       injectRegister: false,
       workbox: {
-        // 現代支援 Service Worker 之瀏覽器皆支援 woff2；排除舊版 woff/ttf 節省行動端離線快取空間
+        // 現代支援 Service Worker 之瀏覽器皆支援 woff2；排除舊版 woff/ttf 與動態載入的 gsat 資產節省首屏快取
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        globIgnores: ['gsat/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/__\/auth/],
         runtimeCaching: [
+          {
+            urlPattern: /\/gsat\/.*\.json$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'math-reaper-gsat-data',
+              expiration: {
+                maxEntries: 8,
+                maxAgeSeconds: 60 * 60 * 24 * 30
+              }
+            }
+          },
+          {
+            urlPattern: /\/gsat\/fig\/.*\.svg$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'math-reaper-gsat-figs',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60 * 24 * 90
+              }
+            }
+          },
           {
             urlPattern: /\.(?:woff|ttf)$/i,
             handler: 'CacheFirst',

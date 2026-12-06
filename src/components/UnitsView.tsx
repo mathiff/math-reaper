@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronRight,
+  FileCheck2,
   Flame,
   Info,
   Lock,
@@ -22,7 +23,13 @@ import {
   getAllWeakConcepts,
   getPackConcepts
 } from '../data/examPacks';
-import { ConceptUserRecord, CurriculumData, ReadyBookId, StudyStore } from '../types';
+import {
+  ConceptUserRecord,
+  CurriculumData,
+  GsatPracticePreset,
+  ReadyBookId,
+  StudyStore
+} from '../types';
 import { ExportLaunchPreset } from '../utils/exportBuilder';
 import { PwaStatus } from '../hooks/usePwaStatus';
 import {
@@ -51,6 +58,7 @@ interface UnitsViewProps {
   onStartDueQuiz: (scope: 'due' | 'bookDue') => void;
   onStartDueFlashcard: (scope: 'due' | 'bookDue') => void;
   onOpenDueList: () => void;
+  onOpenGsatPractice: (preset?: GsatPracticePreset) => void;
 }
 
 export const UnitsView: React.FC<UnitsViewProps> = ({
@@ -71,7 +79,8 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
   onOpenExport,
   onStartDueQuiz,
   onStartDueFlashcard,
-  onOpenDueList
+  onOpenDueList,
+  onOpenGsatPractice
 }) => {
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
   const [installHintDismissed, setInstallHintDismissed] = useState(false);
@@ -480,6 +489,39 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
               </div>
             );
           })}
+          <div className="pack-dash-card gsat-dash-card">
+            <div className="pack-dash-top">
+              <strong>📜 歷屆學測真題實戰</strong>
+              <span className="pct-badge">420 題</span>
+            </div>
+            <span className="roadmap-meta">
+              100–115 年數 A／數 B／學測數學・純淨 TikZ 圖＋官方答對率
+            </span>
+            <div className="pack-dash-actions">
+              <button
+                className="chip-action accent"
+                onClick={() => onOpenGsatPractice({ subj: '數A' })}
+              >
+                <FileCheck2 size={13} />
+                <span>數 A 真題</span>
+              </button>
+              <button
+                className="chip-action"
+                onClick={() => onOpenGsatPractice({ subj: '數B' })}
+              >
+                <FileCheck2 size={13} />
+                <span>數 B 真題</span>
+              </button>
+              <button
+                className="chip-action"
+                onClick={() => onOpenGsatPractice({ subj: 'all' })}
+              >
+                <Swords size={13} />
+                <span>全 16 年</span>
+              </button>
+            </div>
+          </div>
+
           <div className="pack-dash-card danger">
             <div className="pack-dash-top">
               <strong>跨冊總錯題本</strong>

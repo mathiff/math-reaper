@@ -6862,3 +6862,719 @@ textarea {
   gap: 6px;
   flex-shrink: 0;
 }
+
+
+/* ==========================================================================
+   F09：歷屆學測真題（觀念掛載預覽＋實戰刷題室）
+   ========================================================================== */
+
+.gsat-dash-card {
+  border-color: color-mix(in srgb, var(--indigo) 48%, var(--border)) !important;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--indigo-soft) 72%, var(--bg-card)) 0%,
+    var(--bg-card) 75%
+  ) !important;
+}
+
+.gsat-launch-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--indigo) 48%, var(--border));
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--indigo-soft) 80%, var(--bg-subtle)) 0%,
+    var(--bg-subtle) 85%
+  );
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.gsat-launch-banner:hover {
+  transform: translateY(-1px);
+  border-color: var(--indigo);
+}
+
+.glb-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 數學式表格與 SVG 圖形防溢位＆暗黑模式高對比白底框 */
+.gsat-underline {
+  text-underline-offset: 3px;
+}
+
+.gsat-paragraphs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gsat-para {
+  margin: 0;
+}
+
+.gsat-display-math {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 4px 2px;
+}
+
+.gsat-fig-wrap {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.gsat-fig-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 方案 B：觀念卡內掛載學測真題預覽 */
+.concept-gsat-box {
+  background: color-mix(in srgb, var(--indigo-soft) 45%, var(--bg-subtle));
+  border: 1px solid color-mix(in srgb, var(--indigo) 38%, var(--border));
+  border-radius: 13px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.concept-gsat-box.muted {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.79rem;
+  color: var(--text-muted);
+}
+
+.concept-gsat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.concept-gsat-toggle {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.concept-gsat-title-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.concept-gsat-title-wrap strong {
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.concept-gsat-title-wrap span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.gsat-launch-mini {
+  flex-shrink: 0;
+}
+
+.concept-gsat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.gsat-preview-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gsat-preview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gsat-subj-tag {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+.gsat-subj-tag.subj-數A {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.gsat-subj-tag.subj-數B {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gsat-type-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.gsat-stat-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.gsat-stat-tag.muted {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.gsat-done-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gsat-group-box {
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--indigo);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gsat-group-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--indigo);
+}
+
+.gsat-preview-stem,
+.gsat-preview-after {
+  font-size: 0.89rem;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.gsat-preview-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 4px;
+  font-size: 0.86rem;
+}
+
+.gsat-preview-opt {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.gsat-opt-num {
+  font-weight: 800;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.gsat-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gsat-preview-answer {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gsat-ans-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.gsat-ans-val {
+  font-weight: 800;
+  color: var(--green);
+}
+
+.gsat-ans-sub {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+/* 方案 C：歷屆學測真題實戰室彈窗 */
+.gsat-modal-sheet {
+  max-width: 780px;
+  width: min(96vw, 780px);
+}
+
+.gsat-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gsat-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 10px 11px;
+}
+
+.gsat-filter-selects {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 600px) {
+  .gsat-filter-selects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gsat-filter-selects .select-input {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+}
+
+.gsat-mode-switch {
+  display: flex;
+  gap: 6px;
+}
+
+.gsat-code-lock-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--indigo-soft);
+  border: 1px solid color-mix(in srgb, var(--indigo) 45%, transparent);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.gsat-browse-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 58vh;
+  overflow-y: auto;
+}
+
+.gsat-browse-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+
+.gsat-browse-row:hover,
+.gsat-browse-row.active {
+  border-color: var(--indigo);
+  background: color-mix(in srgb, var(--indigo-soft) 45%, var(--bg-card));
+}
+
+.gsat-browse-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gsat-browse-kw {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.gsat-browse-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gsat-practice-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gsat-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gsat-nav-counter {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.gsat-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gsat-question-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gsat-q-stem,
+.gsat-q-after {
+  font-size: 0.96rem;
+  line-height: 1.75;
+  color: var(--text);
+}
+
+.gsat-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gsat-opt-btn {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  text-align: left;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.gsat-opt-btn:hover:not(:disabled) {
+  border-color: var(--indigo);
+}
+
+.gsat-opt-btn.selected {
+  border-color: var(--indigo);
+  background: var(--indigo-soft);
+}
+
+.gsat-opt-btn.correct {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.gsat-opt-btn.missed {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.gsat-opt-btn.wrong {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gsat-opt-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.gsat-multi-area,
+.gsat-fillin-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gsat-multi-hint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.gsat-fillin-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.gsat-fillin-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.gsat-fillin-cell.correct {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.gsat-fillin-cell.wrong {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gsat-fillin-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.gsat-fillin-cell input {
+  width: 44px;
+  height: 40px;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 800;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+}
+
+.gsat-fillin-cell input:focus {
+  outline: none;
+  border-color: var(--indigo);
+}
+
+.gsat-feedback-box {
+  border-radius: 13px;
+  padding: 12px 13px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.gsat-feedback-box.tone-correct {
+  border-color: var(--green);
+}
+
+.gsat-feedback-box.tone-partial {
+  border-color: var(--amber);
+}
+
+.gsat-feedback-box.tone-wrong {
+  border-color: var(--accent);
+}
+
+.gsat-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+
+.gsat-ans-pill {
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gsat-official-stats,
+.gsat-related-concepts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.gsat-stats-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.gsat-stats-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.gsat-stats-chips strong {
+  color: var(--text);
+}
+
+.gsat-opt-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gsat-opt-bar-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.gsat-opt-bar-row.is-ok {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.gob-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  overflow: hidden;
+}
+
+.gob-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--indigo);
+}
+
+.gsat-opt-bar-row.is-ok .gob-fill {
+  background: var(--green);
+}
+
+.gob-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.gsat-concept-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gsat-concept-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+  text-align: left;
+}
+
+.gsat-concept-link:hover {
+  border-color: var(--accent);
+}
+
+.gcl-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.gcl-name {
+  color: var(--text);
+}

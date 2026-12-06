@@ -23,10 +23,12 @@ import {
   ConceptCategory,
   ConceptItem,
   ConceptUserRecord,
+  GsatPracticePreset,
   MaskMode,
   MasteryLevel
 } from '../types';
 import { MathFormula, MathText } from './MathText';
+import { ConceptGsatPanel } from './ConceptGsatPanel';
 import { ExportLaunchPreset } from '../utils/exportBuilder';
 import { formatSrsBadge, isConceptDueForReview } from '../utils/srsEngine';
 
@@ -46,6 +48,7 @@ interface StudyListViewProps {
   onSaveNote: (id: string, note: string) => void;
   onShareConcept: (concept: ConceptItem) => void;
   onOpenExport: (preset?: ExportLaunchPreset) => void;
+  onOpenGsatPractice: (preset?: GsatPracticePreset) => void;
 }
 
 const CATEGORIES: Array<'全部' | ConceptCategory> = [
@@ -71,7 +74,8 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
   onSetMastery,
   onSaveNote,
   onShareConcept,
-  onOpenExport
+  onOpenExport,
+  onOpenGsatPractice
 }) => {
   const [unitFilter, setUnitFilter] = useState<number | 'all'>(initialUnitFilter);
   const [categoryFilter, setCategoryFilter] = useState<'全部' | ConceptCategory>('全部');
@@ -542,6 +546,11 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
                         </span>
                       ))}
                     </div>
+
+                    <ConceptGsatPanel
+                      concept={item}
+                      onOpenGsatPractice={onOpenGsatPractice}
+                    />
 
                     <div className="note-editor">
                       <div className="detail-label">

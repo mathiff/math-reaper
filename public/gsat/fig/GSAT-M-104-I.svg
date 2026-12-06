@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="82.74pt" height="60.91pt" viewBox="0 0 82.74 60.91" version="1.2">
+<defs>
+<clipPath id="clip1">
+  <path d="M 0 0.0507812 L 82.480469 0.0507812 L 82.480469 60.769531 L 0 60.769531 Z M 0 0.0507812 "/>
+</clipPath>
+</defs>
+<g id="surface1">
+<g clip-path="url(#clip1)" clip-rule="nonzero">
+<path style="fill:none;stroke-width:0.79701;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(0%,0%,0%);stroke-opacity:1;stroke-miterlimit:10;" d="M -0.000699813 -0.000490648 L 62.366542 -0.000490648 L 77.958353 56.132379 L 14.031538 56.132379 Z M -0.000699813 -0.000490648 " transform="matrix(0.996867,0,0,-0.996867,2.38351,58.38623)"/>
+<path style="fill:none;stroke-width:0.3985;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(50%,50%,50%);stroke-opacity:1;stroke-miterlimit:10;" d="M 38.980786 48.334514 L -0.000699813 -0.000490648 M 38.980786 48.334514 L 62.366542 -0.000490648 M 38.980786 48.334514 L 77.958353 56.132379 M 38.980786 48.334514 L 14.031538 56.132379 " transform="matrix(0.996867,0,0,-0.996867,2.38351,58.38623)"/>
+</g>
+</g>
+</svg>

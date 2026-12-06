@@ -390,3 +390,83 @@ export interface BattleRoomSnapshot {
   answers: Record<string, Record<string, BattleAnswerRecord>>;
   reactions: Record<string, BattleReaction>;
 }
+
+
+/* ==========================================================================
+   F09：歷屆學測真題（純淨 JSON＋TikZ SVG，按需動態載入）
+   ========================================================================== */
+
+export type GsatSubject = '數A' | '數B' | '數學';
+
+export interface GsatOptStat {
+  k: string;
+  T: number | null;
+  H: number | null;
+  L: number | null;
+  ok: boolean;
+}
+
+export interface GsatGroup {
+  id: string;
+  stem: string;
+  after?: string;
+  fig?: string;
+  figw?: number;
+}
+
+export interface GsatQuestion {
+  id: string;
+  subj: GsatSubject;
+  year: number;
+  q: string;
+  type: string;
+  pts: number | null;
+  ans: string;
+  rows?: string[];
+  codes: string[];
+  perf?: string[];
+  cat: string;
+  kw?: string;
+  group?: string;
+  /** 大考中心官方全體答對率 (%) */
+  P?: number;
+  /** 高分組答對率 (%) */
+  Ph?: number;
+  /** 低分組答對率 (%) */
+  Pl?: number;
+  /** 鑑別度 (%) */
+  D?: number;
+  /** 各選項官方選答率分布 */
+  optStats?: GsatOptStat[];
+  stem: string;
+  after?: string;
+  opts?: string[];
+  cols?: number;
+  fig?: string;
+  figw?: number;
+}
+
+export interface GsatBankData {
+  version: string;
+  generatedAt: string;
+  sourceNote: string;
+  totalQuestions: number;
+  years: number[];
+  groups: Record<string, GsatGroup>;
+  items: GsatQuestion[];
+}
+
+export interface GsatUserRecord {
+  status: 'correct' | 'wrong' | 'viewed';
+  attempts: number;
+  wrongCount: number;
+  lastAnsweredAt: string;
+}
+
+export interface GsatPracticePreset {
+  subj?: 'all' | GsatSubject;
+  year?: number | 'all';
+  codes?: string[];
+  codeLabel?: string;
+  focusQuestionId?: string;
+}

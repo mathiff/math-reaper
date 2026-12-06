@@ -6,6 +6,7 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  FileCheck2,
   Flame,
   Heart,
   QrCode,
@@ -26,6 +27,7 @@ import {
   BookUnitMeta,
   ConceptItem,
   ConceptUserRecord,
+  GsatPracticePreset,
   QuizAnswerBatchItem,
   QuizChallengeMode,
   QuizMode,
@@ -78,6 +80,7 @@ interface QuizViewProps {
   ensureGlobalBookStats?: (bookIds: ReadyBookId[]) => void;
   onShareQuiz: (payload: Extract<ShareModalPayload, { kind: 'quiz' }>) => void;
   onOpenBattle?: () => void;
+  onOpenGsatPractice?: (preset?: GsatPracticePreset) => void;
 }
 
 function toStatQuestionType(kind: BuiltQuestion['kind']): StatQuestionType {
@@ -198,7 +201,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   getGlobalBookStats,
   ensureGlobalBookStats,
   onShareQuiz,
-  onOpenBattle
+  onOpenBattle,
+  onOpenGsatPractice
 }) => {
   const allUnitNums = useMemo(() => units.map((u) => u.unitNumber), [units]);
   const [scopeKind, setScopeKind] = useState<QuizScopeKind>('units');
@@ -530,6 +534,23 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <div className="blb-text">
                 <strong>⚡ 死神即時對戰大廳（1v1・多人混戰・紅藍分隊）</strong>
                 <span>開房產生 6 碼房號與 QR Code，和同學同步搶答 PK 或全班團戰！</span>
+              </div>
+              <ArrowRight size={17} className="blb-arrow" />
+            </button>
+          )}
+
+          {onOpenGsatPractice && (
+            <button
+              type="button"
+              className="gsat-launch-banner"
+              onClick={() => onOpenGsatPractice()}
+            >
+              <div className="glb-icon">
+                <FileCheck2 size={20} />
+              </div>
+              <div className="blb-text">
+                <strong>📜 歷屆學測真題實戰室（100–115 年・420 題）</strong>
+                <span>單選／多選學測計分／選填單格自動批改，附官方答對率與對應觀念卡反查！</span>
               </div>
               <ArrowRight size={17} className="blb-arrow" />
             </button>
