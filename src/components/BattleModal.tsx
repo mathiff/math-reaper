@@ -1166,13 +1166,22 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                   <span>{cloud.inAppWarning}</span>
                 </div>
               )}
+              {cloud.errorMessage && (
+                <div className="cloud-error-box">
+                  <AlertTriangle size={15} />
+                  <span>{cloud.errorMessage}</span>
+                </div>
+              )}
               <button
                 type="button"
                 className="primary-btn full-width"
+                disabled={Boolean(cloud.inAppWarning) || cloud.signingIn}
                 onClick={cloud.signInWithGoogle}
               >
                 <LogIn size={16} />
-                <span>使用 Google 帳號登入並參戰</span>
+                <span>
+                  {cloud.signingIn ? '開啟 Google 登入視窗中...' : '使用 Google 帳號登入並參戰'}
+                </span>
               </button>
             </div>
           ) : !roomCode || !snapshot ? (

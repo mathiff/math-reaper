@@ -228,11 +228,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <button
                 type="button"
                 className="primary-btn full-width large"
-                disabled={Boolean(cloud.inAppWarning)}
+                disabled={Boolean(cloud.inAppWarning) || cloud.signingIn}
                 onClick={() => cloud.signInWithGoogle()}
               >
                 <LogIn size={17} />
-                <span>使用 Google 帳號登入</span>
+                <span>{cloud.signingIn ? '開啟 Google 登入視窗中...' : '使用 Google 帳號登入'}</span>
               </button>
 
               <p className="cloud-privacy-note">

@@ -17,6 +17,7 @@ import {
   createGoogleProvider,
   getFirebaseAuth,
   isFirebaseConfigured,
+  isSameOriginAuthDomain,
   isTeacherEmail
 } from '../firebase/config';
 import {
@@ -41,6 +42,7 @@ export interface UseCloudSyncResult {
   profile: UserCloudProfile | null;
   isTeacher: boolean;
   syncState: CloudSyncState;
+  signingIn: boolean;
   lastSyncedAt: string | null;
   errorMessage: string | null;
   inAppWarning: string | null;
@@ -80,6 +82,7 @@ export function useCloudSync({
     isFirebaseConfigured ? 'signed-out' : 'disabled'
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const inApp = detectInAppBrowser();
@@ -126,8 +129,10 @@ export function useCloudSync({
     const auth = getFirebaseAuth();
     if (!auth) return;
 
-    // 處理行動裝置若改用 redirect 登入後的回傳狀態
+    // 預先初始化 Firebase Auth 隱藏 iframe（降低 iOS Safari 首次點擊彈窗被阻擋機率），
+    // 並於同源網域下承接 redirect 登入回傳結果
     getRedirectResult(auth).catch((err) => {
+      if (!isSameOriginAuthDomain()) return;
       if (err && typeof err === 'object' && 'code' in err) {
         const code = String((err as { code?: string }).code ?? '');
         if (code && code !== 'auth/popup-closed-by-user') {
@@ -208,7 +213,7 @@ export function useCloudSync({
   }, [progressSignature, user]);
 
   const signInWithGoogle = useCallback(async () => {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured || signingIn) return;
     if (inApp.isInApp) {
       setErrorMessage(
         `請勿在 ${inApp.appName ?? 'App'} 內建瀏覽器直接登入 Google；請先點右上角「以外部瀏覽器開啟」（Chrome / Safari）。`
@@ -219,6 +224,7 @@ export function useCloudSync({
     const auth = getFirebaseAuth();
     if (!auth) return;
 
+    setSigningIn(true);
     setErrorMessage(null);
     const provider = createGoogleProvider();
     try {
@@ -228,23 +234,42 @@ export function useCloudSync({
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code?: string }).code ?? '')
           : '';
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        try {
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch {
-          setErrorMessage('無法開啟 Google 登入頁面，請確認瀏覽器未封鎖彈出視窗。');
+      if (code === 'auth/popup-blocked') {
+        // 僅在同源 authDomain 下才降級為 redirect；跨網域（GitHub Pages → firebaseapp.com）
+        // 在 iOS Safari / 現代瀏覽器儲存分區環境下使用 redirect 必觸發 missing initial state 錯誤
+        if (isSameOriginAuthDomain()) {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch {
+            setErrorMessage('無法開啟 Google 登入頁面，請確認瀏覽器未封鎖彈出視窗。');
+          }
+        } else {
+          setErrorMessage(
+            '瀏覽器封鎖了 Google 登入彈出視窗。請再點一次登入按鈕，看到系統詢問時按「允許」；若使用 iPhone Safari，請至「設定 → Apps → Safari → 關閉『阻擋彈出式視窗』」，或改用 Chrome 開啟（免登入一樣可完整刷題）。'
+          );
         }
+      } else if (
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported'
+      ) {
+        setErrorMessage(
+          '目前瀏覽環境（如私密瀏覽或內建瀏覽器）限制了 Google 登入，請改用一般模式的 Safari 或 Chrome 開啟（免登入仍可完整刷題）。'
+        );
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         // 使用者主動關閉視窗，不報錯
         return;
       } else if (code === 'auth/unauthorized-domain') {
         setErrorMessage('此網域尚未加入 Firebase Authorized Domains，請聯絡管理員設定。');
+      } else if (code === 'auth/network-request-failed') {
+        setErrorMessage('網路連線異常，無法連接 Google 登入伺服器，請確認網路後再試一次。');
       } else {
         setErrorMessage('Google 登入失敗，請稍後再試或改用 Chrome / Safari 開啟。');
       }
+    } finally {
+      setSigningIn(false);
     }
-  }, [inApp.appName, inApp.isInApp]);
+  }, [inApp.appName, inApp.isInApp, signingIn]);
 
   const signOutUser = useCallback(async () => {
     const auth = getFirebaseAuth();
@@ -378,6 +403,7 @@ export function useCloudSync({
     profile,
     isTeacher,
     syncState,
+    signingIn,
     lastSyncedAt,
     errorMessage,
     inAppWarning,

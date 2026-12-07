@@ -432,6 +432,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 </div>
               )}
 
+              {cloud.errorMessage && (
+                <div className="cloud-error-box">
+                  <AlertTriangle size={15} />
+                  <span>{cloud.errorMessage}</span>
+                </div>
+              )}
+
               <div className="lb-guest-hero">
                 <div className="lb-guest-icon">
                   <Crown size={28} />
@@ -460,11 +467,11 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               <button
                 type="button"
                 className="primary-btn full-width large"
-                disabled={Boolean(cloud.inAppWarning)}
+                disabled={Boolean(cloud.inAppWarning) || cloud.signingIn}
                 onClick={() => cloud.signInWithGoogle()}
               >
                 <LogIn size={17} />
-                <span>使用 Google 帳號登入看榜</span>
+                <span>{cloud.signingIn ? '開啟 Google 登入視窗中...' : '使用 Google 帳號登入看榜'}</span>
               </button>
             </div>
           )}

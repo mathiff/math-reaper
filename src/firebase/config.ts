@@ -29,6 +29,17 @@ export const isRealtimeBattleConfigured = Boolean(
   isFirebaseConfigured && firebaseConfig.databaseURL
 );
 
+/**
+ * 判斷目前頁面網域是否與 Firebase authDomain 同源。
+ * 部署於 GitHub Pages（如 mathiff.github.io）搭配 *.firebaseapp.com 時屬跨網域，
+ * 現代 Safari／Chrome／Firefox 啟用第三方儲存空間分區後，跨網域 signInWithRedirect
+ * 會因讀取不到 sessionStorage 而觸發 missing initial state 錯誤，因此不可自動改走 redirect。
+ */
+export function isSameOriginAuthDomain(): boolean {
+  if (typeof window === 'undefined' || !firebaseConfig.authDomain) return false;
+  return window.location.hostname.toLowerCase() === firebaseConfig.authDomain.toLowerCase();
+}
+
 const teacherEmailSet = new Set(
   (import.meta.env.VITE_TEACHER_EMAILS ?? '')
     .split(/[,;\s]+/)
