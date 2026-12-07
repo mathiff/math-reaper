@@ -58,7 +58,8 @@ import {
   subscribeBattleRoom,
   switchBattlePlayerTeam,
   toggleBattleHostSpectator,
-  updateBattleAutoAdvance
+  updateBattleAutoAdvance,
+  updateBattlePlayerElo
 } from '../firebase/battleService';
 import { fetchBattleAppConfig, submitModerationReport } from '../firebase/cloudService';
 import { isRealtimeBattleConfigured } from '../firebase/config';
@@ -220,6 +221,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   const seenReactionIdsRef = useRef<Map<string, number>>(new Map());
   const lastTickSecRef = useRef<number | null>(null);
   const reportedRoundsRef = useRef<Set<string>>(new Set());
+  const activeRoundKeyRef = useRef<string | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
   const autoJoiningRef = useRef<boolean>(false);
   const roomCodeRef = useRef<string | null>(null);
@@ -227,6 +229,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
 
   roomCodeRef.current = roomCode;
   snapshotRef.current = snapshot;
+  const currentRoundKey =
+    roomCode && snapshot ? `${roomCode}#${snapshot.meta.roundNo ?? 1}` : null;
+  activeRoundKeyRef.current = currentRoundKey;
 
   const myUid = cloud.profile?.uid ?? null;
   const savedReconnectCode = useMemo(
@@ -550,6 +555,13 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     }
   }, [snapshot?.state.phase, snapshot?.state.qIndex, isMySpectator, myCurrentAnswer]);
 
+  // 離開房間、切換新局或回到大廳時立即清除上一局的 Elo 結算卡，避免殘留誤導
+  useEffect(() => {
+    if (!roomCode || !snapshot || snapshot.state.phase !== 'finished') {
+      setLastEloDelta(null);
+    }
+  }, [roomCode, snapshot?.state.phase, snapshot?.meta.roundNo]);
+
   // 戰局結算時：音效回饋＋每回合去重寫入本機錯題本、週榜答題統計與對戰勝場
   useEffect(() => {
     if (!snapshot || !roomCode || snapshot.state.phase !== 'finished') return;
@@ -596,18 +608,31 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       onQuizComplete(batchItems, myPlayer.maxCombo ?? 0);
     }
     if (contestants.length >= 2) {
-      let rankedPayload: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' } | undefined;
+      let rankedPayload:
+        | {
+            opponentElo: number;
+            outcome: 'win' | 'draw' | 'loss';
+            correctCount?: number;
+            totalQuestions?: number;
+          }
+        | undefined;
       if (snapshot.meta.isRanked && rankedContestants.length >= 2) {
         const opponent = rankedContestants.find((p) => p.uid !== myUid);
         const oppElo = opponent?.eloRating ?? INITIAL_ELO;
         const isDraw = Boolean(opponent && opponent.score === myPlayer.score);
         rankedPayload = {
           opponentElo: oppElo,
-          outcome: isDraw ? 'draw' : won ? 'win' : 'loss'
+          outcome: isDraw ? 'draw' : won ? 'win' : 'loss',
+          correctCount: myPlayer.correctCount ?? 0,
+          totalQuestions: snapshot.questions.length
         };
       }
       void cloud.reportBattleOutcome(won, rankedPayload).then((delta) => {
-        if (delta) setLastEloDelta(delta);
+        if (!delta) return;
+        if (activeRoundKeyRef.current === roundKey) {
+          setLastEloDelta(delta);
+        }
+        void updateBattlePlayerElo(roomCode, myUid, delta.nextElo, delta.nextTier);
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -680,6 +705,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     }
     setRoomCode(null);
     setSnapshot(null);
+    setLastEloDelta(null);
     setProjectorMode(false);
     setShowReviewList(false);
     setErrorMsg(null);
@@ -891,6 +917,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     setBusy(true);
     setErrorMsg(null);
     setNoticeMsg(null);
+    setLastEloDelta(null);
     try {
       const joined = await joinBattleRoom({
         roomCode: extracted,
@@ -1002,6 +1029,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     if (!roomCode || !snapshot || !isHost) return;
     setBusy(true);
     setShowReviewList(false);
+    setLastEloDelta(null);
     try {
       await startBattleMatch(roomCode, snapshot.meta, snapshot.players, true);
     } catch (err) {
@@ -1267,6 +1295,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                   const nextGap = tier.nextMinElo ? Math.max(0, tier.nextMinElo - myElo) : 0;
                   const wins = cloud.profile?.competitive?.battleWins ?? 0;
                   const played = cloud.profile?.competitive?.battlePlayed ?? 0;
+                  const winStreak = cloud.profile?.competitive?.rankedWinStreak ?? 0;
 
                   return (
                     <div className="ranked-lobby-card">
@@ -1275,6 +1304,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                         <div className="rth-info">
                           <span className="rth-season">
                             賽季 {cloud.profile?.competitive?.seasonId || 'S1'}・Elo 排位積分
+                            {winStreak >= 2 ? `・🔥 ${winStreak} 連勝中` : ''}
                           </span>
                           <strong>
                             {tier.label}・{myElo} 分
@@ -1284,6 +1314,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                               ? `距離下一段位還差 ${nextGap} 分`
                               : '已達最高「死神段位」殿堂！'}
                             ・戰績 {wins} 勝 / {played} 場
+                          </span>
+                          <span className="rth-sub">
+                            🎁 獎勵：答對率 ≥80%/90%/100% 加 +2/+4/+6・連勝最高 +8
                           </span>
                         </div>
                       </div>
@@ -2371,6 +2404,27 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       {lastEloDelta.delta >= 0 ? `+${lastEloDelta.delta}` : lastEloDelta.delta}）
                     </strong>
                   </div>
+                  {(lastEloDelta.accuracyBonus > 0 || lastEloDelta.streakBonus > 0) && (
+                    <div className="redc-breakdown">
+                      <span className="redc-chip">
+                        基礎{' '}
+                        {lastEloDelta.baseDelta >= 0
+                          ? `+${lastEloDelta.baseDelta}`
+                          : lastEloDelta.baseDelta}
+                      </span>
+                      {lastEloDelta.accuracyBonus > 0 && (
+                        <span className="redc-chip bonus">
+                          🎯 {lastEloDelta.accuracyPct ?? 0}% 高答對率 +
+                          {lastEloDelta.accuracyBonus}
+                        </span>
+                      )}
+                      {lastEloDelta.streakBonus > 0 && (
+                        <span className="redc-chip streak">
+                          🔥 {lastEloDelta.winStreak} 連勝 +{lastEloDelta.streakBonus}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2612,7 +2666,13 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                     <button
                       type="button"
                       className="secondary-btn"
-                      onClick={() => returnBattleToLobby(roomCode, snapshot.players)}
+                      onClick={() =>
+                        returnBattleToLobby(
+                          roomCode,
+                          snapshot.players,
+                          snapshot.meta.roundNo ?? 1
+                        )
+                      }
                     >
                       <RotateCcw size={15} />
                       <span>回大廳調隊</span>

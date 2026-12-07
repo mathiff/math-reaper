@@ -827,26 +827,46 @@ export async function updateBattleAppConfig(
   return data;
 }
 
-/** F12 / F13 對戰結算：累計戰績（battlePlayed / battleWins）並於排位賽時更新 Elo 段位積分 */
+/** F12 / F13 對戰結算：累計戰績（battlePlayed / battleWins）並於排位賽時更新 Elo 段位積分與連勝 */
 export async function recordBattleOutcome(
   profile: UserCloudProfile,
   won: boolean,
-  ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+  ranked?: {
+    opponentElo: number;
+    outcome: 'win' | 'draw' | 'loss';
+    correctCount?: number;
+    totalQuestions?: number;
+  }
 ): Promise<{ profile: UserCloudProfile; eloDelta: EloDeltaResult | null }> {
   const db = getFirebaseDb();
   if (!db) return { profile, eloDelta: null };
 
   const nowIso = new Date().toISOString();
   const prevElo = profile.competitive?.eloRating ?? INITIAL_ELO;
+  const prevWinStreak = profile.competitive?.rankedWinStreak ?? 0;
+  const prevBestStreak = profile.competitive?.bestRankedWinStreak ?? prevWinStreak;
   let eloDelta: EloDeltaResult | null = null;
   let nextElo = prevElo;
   let nextTier = profile.competitive?.rankTier ?? eloToRankTier(prevElo);
+  let nextWinStreak = prevWinStreak;
+  let nextBestStreak = prevBestStreak;
 
   if (ranked) {
+    nextWinStreak =
+      ranked.outcome === 'win'
+        ? prevWinStreak + 1
+        : ranked.outcome === 'draw'
+          ? prevWinStreak
+          : 0;
+    nextBestStreak = Math.max(prevBestStreak, nextWinStreak);
+
     eloDelta = computeRankedEloDelta({
       myElo: prevElo,
       opponentElo: ranked.opponentElo,
-      outcome: ranked.outcome
+      outcome: ranked.outcome,
+      correctCount: ranked.correctCount,
+      totalQuestions: ranked.totalQuestions,
+      winStreak: nextWinStreak
     });
     nextElo = eloDelta.nextElo;
     nextTier = eloDelta.nextTier;
@@ -860,7 +880,9 @@ export async function recordBattleOutcome(
       rankTier: nextTier,
       seasonId: getCurrentSeasonId(),
       battlePlayed: (profile.competitive?.battlePlayed ?? 0) + 1,
-      battleWins: (profile.competitive?.battleWins ?? 0) + (won ? 1 : 0)
+      battleWins: (profile.competitive?.battleWins ?? 0) + (won ? 1 : 0),
+      rankedWinStreak: nextWinStreak,
+      bestRankedWinStreak: nextBestStreak
     },
     updatedAt: nowIso
   };

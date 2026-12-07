@@ -548,16 +548,18 @@ export async function startBattleMatch(
   await update(ref(rtdb, `rooms/${roomCode}`), patch);
 }
 
-/** 戰局結束後由房主帶全體回到大廳重新調整隊伍或再戰 */
+/** 戰局結束後由房主帶全體回到大廳重新調整隊伍或再戰（同步遞增 roundNo 避免下局去重誤跳過結算） */
 export async function returnBattleToLobby(
   roomCode: string,
-  players: Record<string, BattlePlayer>
+  players: Record<string, BattlePlayer>,
+  currentRoundNo = 1
 ): Promise<void> {
   const rtdb = connectBattleRtdb();
   if (!rtdb) return;
 
   const now = getBattleServerNow();
   const patch: Record<string, unknown> = {
+    'meta/roundNo': Math.max(1, currentRoundNo) + 1,
     answers: null,
     state: {
       phase: 'lobby',
@@ -577,6 +579,25 @@ export async function returnBattleToLobby(
   }
 
   await update(ref(rtdb, `rooms/${roomCode}`), patch);
+}
+
+/** 排位賽結算後更新自己在房內的 Elo 快照，讓同房再戰時對手能讀到最新積分 */
+export async function updateBattlePlayerElo(
+  roomCode: string,
+  uid: string,
+  eloRating: number,
+  rankTier: BattlePlayer['rankTier']
+): Promise<void> {
+  const rtdb = connectBattleRtdb();
+  if (!rtdb) return;
+  try {
+    await update(ref(rtdb, `rooms/${roomCode}/players/${uid}`), {
+      eloRating,
+      rankTier
+    });
+  } catch {
+    // 若玩家已離房或房主已關房則忽略
+  }
 }
 
 /** 玩家送出單題作答並即時更新個人積分與連斬 */

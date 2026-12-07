@@ -38,7 +38,9 @@ export const DEFAULT_COMPETITIVE_META: UserCompetitiveMeta = {
   rankTier: 'apprentice',
   seasonId: 'S1',
   battleWins: 0,
-  battlePlayed: 0
+  battlePlayed: 0,
+  rankedWinStreak: 0,
+  bestRankedWinStreak: 0
 };
 
 export const DEFAULT_MODERATION_META: UserModerationMeta = {

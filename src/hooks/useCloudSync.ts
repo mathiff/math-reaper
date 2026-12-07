@@ -58,7 +58,12 @@ export interface UseCloudSyncResult {
   ) => Promise<void>;
   reportBattleOutcome: (
     won: boolean,
-    ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+    ranked?: {
+      opponentElo: number;
+      outcome: 'win' | 'draw' | 'loss';
+      correctCount?: number;
+      totalQuestions?: number;
+    }
   ) => Promise<EloDeltaResult | null>;
   clearError: () => void;
 }
@@ -87,7 +92,21 @@ export function useCloudSync({
   storeRef.current = store;
 
   const profileRef = useRef<UserCloudProfile | null>(profile);
-  profileRef.current = profile;
+  const commitProfile = useCallback((next: UserCloudProfile | null) => {
+    profileRef.current = next;
+    setProfile(next);
+  }, []);
+
+  // 序列化所有會寫入 users / leaderboard_profiles 的雲端任務，避免對戰結算時答題統計與 Elo 互蓋舊值
+  const profileWriteQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueueProfileWrite = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = profileWriteQueueRef.current.then(task, task);
+    profileWriteQueueRef.current = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }, []);
 
   const skipNextAutoSyncRef = useRef(false);
   const syncSignatureRef = useRef('');
@@ -120,7 +139,7 @@ export function useCloudSync({
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
-        setProfile(null);
+        commitProfile(null);
         setSyncState('signed-out');
         return;
       }
@@ -134,7 +153,7 @@ export function useCloudSync({
         );
         skipNextAutoSyncRef.current = true;
         onMergedStore(mergedStore);
-        setProfile(syncedProfile);
+        commitProfile(syncedProfile);
         setLastSyncedAt(new Date().toISOString());
         setSyncState('synced');
       } catch (err) {
@@ -168,19 +187,21 @@ export function useCloudSync({
     }
     syncSignatureRef.current = progressSignature;
 
-    const timer = window.setTimeout(async () => {
-      const currProfile = profileRef.current;
-      if (!currProfile) return;
-      setSyncState('syncing');
-      try {
-        const updated = await saveProgressToCloud(currProfile, storeRef.current);
-        setProfile(updated);
-        setLastSyncedAt(new Date().toISOString());
-        setSyncState('synced');
-      } catch (err) {
-        console.error('[MathReaper CloudSync] 自動同步失敗', err);
-        setSyncState('error');
-      }
+    const timer = window.setTimeout(() => {
+      void enqueueProfileWrite(async () => {
+        const currProfile = profileRef.current;
+        if (!currProfile) return;
+        setSyncState('syncing');
+        try {
+          const updated = await saveProgressToCloud(currProfile, storeRef.current);
+          commitProfile(updated);
+          setLastSyncedAt(new Date().toISOString());
+          setSyncState('synced');
+        } catch (err) {
+          console.error('[MathReaper CloudSync] 自動同步失敗', err);
+          setSyncState('error');
+        }
+      });
     }, SYNC_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
@@ -229,27 +250,31 @@ export function useCloudSync({
     const auth = getFirebaseAuth();
     if (!auth) return;
     await signOut(auth);
-    setProfile(null);
+    commitProfile(null);
     setUser(null);
     setSyncState('signed-out');
     setErrorMessage(null);
-  }, []);
+  }, [commitProfile]);
 
   const syncNow = useCallback(async () => {
     if (!isFirebaseConfigured || !user || !profileRef.current) return;
-    setSyncState('syncing');
-    setErrorMessage(null);
-    try {
-      const updated = await saveProgressToCloud(profileRef.current, storeRef.current);
-      setProfile(updated);
-      setLastSyncedAt(new Date().toISOString());
-      setSyncState('synced');
-    } catch (err) {
-      console.error('[MathReaper CloudSync] 手動同步失敗', err);
-      setSyncState('error');
-      setErrorMessage('手動同步失敗，請稍後再試。');
-    }
-  }, [user]);
+    await enqueueProfileWrite(async () => {
+      const curr = profileRef.current;
+      if (!curr) return;
+      setSyncState('syncing');
+      setErrorMessage(null);
+      try {
+        const updated = await saveProgressToCloud(curr, storeRef.current);
+        commitProfile(updated);
+        setLastSyncedAt(new Date().toISOString());
+        setSyncState('synced');
+      } catch (err) {
+        console.error('[MathReaper CloudSync] 手動同步失敗', err);
+        setSyncState('error');
+        setErrorMessage('手動同步失敗，請稍後再試。');
+      }
+    });
+  }, [user, enqueueProfileWrite, commitProfile]);
 
   const savePreferences = useCallback(
     async (updates: {
@@ -258,24 +283,31 @@ export function useCloudSync({
       showOnLeaderboard: boolean;
     }): Promise<boolean> => {
       if (!isFirebaseConfigured || !profileRef.current) return false;
-      setSyncState('syncing');
-      setErrorMessage(null);
-      try {
-        const updated = await updateUserPreferences(profileRef.current, updates);
-        clearLeaderboardCache();
-        setProfile(updated);
-        setLastSyncedAt(new Date().toISOString());
-        setSyncState('synced');
-        return true;
-      } catch (err) {
-        console.error('[MathReaper CloudSync] 更新個人偏好失敗', err);
-        setSyncState('error');
-        const msg = err instanceof Error && err.message ? err.message : '儲存暱稱與排行榜設定失敗，請稍後再試。';
-        setErrorMessage(msg);
-        return false;
-      }
+      return enqueueProfileWrite(async () => {
+        const curr = profileRef.current;
+        if (!curr) return false;
+        setSyncState('syncing');
+        setErrorMessage(null);
+        try {
+          const updated = await updateUserPreferences(curr, updates);
+          clearLeaderboardCache();
+          commitProfile(updated);
+          setLastSyncedAt(new Date().toISOString());
+          setSyncState('synced');
+          return true;
+        } catch (err) {
+          console.error('[MathReaper CloudSync] 更新個人偏好失敗', err);
+          setSyncState('error');
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : '儲存暱稱與排行榜設定失敗，請稍後再試。';
+          setErrorMessage(msg);
+          return false;
+        }
+      });
     },
-    []
+    [enqueueProfileWrite, commitProfile]
   );
 
   const reportQuizCompletion = useCallback(
@@ -283,46 +315,55 @@ export function useCloudSync({
       if (!isFirebaseConfigured || !user || !profileRef.current || items.length === 0) return;
       // 取消即將觸發的一般 debounce 同步，改由這次批次寫入一次打包完成
       skipNextAutoSyncRef.current = true;
-      setSyncState('syncing');
-      try {
-        const updated = await submitQuizBatchStats(
-          profileRef.current,
-          items,
-          sessionMaxCombo,
-          storeRef.current
-        );
-        clearLeaderboardCache();
-        setProfile(updated);
-        setLastSyncedAt(new Date().toISOString());
-        setSyncState('synced');
-      } catch (err) {
-        console.error('[MathReaper CloudSync] 測驗統計結算上報失敗', err);
-        setSyncState('error');
-      }
+      await enqueueProfileWrite(async () => {
+        const curr = profileRef.current;
+        if (!curr) return;
+        setSyncState('syncing');
+        try {
+          const updated = await submitQuizBatchStats(
+            curr,
+            items,
+            sessionMaxCombo,
+            storeRef.current
+          );
+          clearLeaderboardCache();
+          commitProfile(updated);
+          setLastSyncedAt(new Date().toISOString());
+          setSyncState('synced');
+        } catch (err) {
+          console.error('[MathReaper CloudSync] 測驗統計結算上報失敗', err);
+          setSyncState('error');
+        }
+      });
     },
-    [user]
+    [user, enqueueProfileWrite, commitProfile]
   );
 
   const reportBattleOutcome = useCallback(
     async (
       won: boolean,
-      ranked?: { opponentElo: number; outcome: 'win' | 'draw' | 'loss' }
+      ranked?: {
+        opponentElo: number;
+        outcome: 'win' | 'draw' | 'loss';
+        correctCount?: number;
+        totalQuestions?: number;
+      }
     ): Promise<EloDeltaResult | null> => {
       if (!isFirebaseConfigured || !user || !profileRef.current) return null;
-      try {
-        const { profile: updated, eloDelta } = await recordBattleOutcome(
-          profileRef.current,
-          won,
-          ranked
-        );
-        setProfile(updated);
-        return eloDelta;
-      } catch (err) {
-        console.error('[MathReaper CloudSync] 對戰戰績累計失敗', err);
-        return null;
-      }
+      return enqueueProfileWrite(async () => {
+        const curr = profileRef.current;
+        if (!curr) return null;
+        try {
+          const { profile: updated, eloDelta } = await recordBattleOutcome(curr, won, ranked);
+          commitProfile(updated);
+          return eloDelta;
+        } catch (err) {
+          console.error('[MathReaper CloudSync] 對戰戰績累計失敗', err);
+          return null;
+        }
+      });
     },
-    [user]
+    [user, enqueueProfileWrite, commitProfile]
   );
 
   const clearError = useCallback(() => setErrorMessage(null), []);

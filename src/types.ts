@@ -187,6 +187,10 @@ export interface UserCompetitiveMeta {
   seasonId: string;
   battleWins: number;
   battlePlayed: number;
+  /** F13 排位賽目前連勝數（平手保留、敗場歸零） */
+  rankedWinStreak?: number;
+  /** F13 排位賽歷史最高連勝數 */
+  bestRankedWinStreak?: number;
 }
 
 /** 遠期審核與安全管理預留欄位（F13 檢舉與審核） */
