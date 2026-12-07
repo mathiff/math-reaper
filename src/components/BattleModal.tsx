@@ -103,6 +103,7 @@ interface BattleModalProps {
   onClose: () => void;
   cloud: UseCloudSyncResult;
   activeBookId: ReadyBookId;
+  initialTab?: 'join' | 'create' | 'ranked';
   initialRoomCode?: string | null;
   onClearInitialRoomCode?: () => void;
   onOpenAccountSettings: () => void;
@@ -159,13 +160,14 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   onClose,
   cloud,
   activeBookId,
+  initialTab,
   initialRoomCode,
   onClearInitialRoomCode,
   onOpenAccountSettings,
   onRecordResult,
   onQuizComplete
 }) => {
-  const [entryTab, setEntryTab] = useState<'join' | 'create' | 'ranked'>('join');
+  const [entryTab, setEntryTab] = useState<'join' | 'create' | 'ranked'>(initialTab ?? 'join');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [accessPolicy, setAccessPolicy] = useState<BattleAccessPolicy>('open');
   const [busy, setBusy] = useState(false);
@@ -262,6 +264,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     }
     setErrorMsg(null);
     setNoticeMsg(null);
+    if (!initialRoomCode && !roomCodeRef.current && initialTab) {
+      setEntryTab(initialTab);
+    }
     lastActivityRef.current = Date.now();
 
     fetchBattleAppConfig(false)

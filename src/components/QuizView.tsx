@@ -4,22 +4,25 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  BookOpen,
   Check,
   CheckCircle2,
-  FileCheck2,
+  ChevronDown,
+  ChevronUp,
   Flame,
   Heart,
+  Layers,
   QrCode,
   RotateCcw,
   Shield,
   Skull,
+  Sparkles,
   Swords,
   Timer,
   Volume2,
   VolumeX,
   X,
-  XCircle,
-  Zap
+  XCircle
 } from 'lucide-react';
 import {
   BookExamPreset,
@@ -36,6 +39,7 @@ import {
 } from '../types';
 import { extractPublicAccuracy } from '../firebase/helpers';
 import {
+  formatUnitNumbersCompact,
   QUIZ_CHALLENGE_LABELS,
   QuizLaunchConfig,
   QuizScopeKind,
@@ -51,21 +55,33 @@ import {
   playWrongFeedback,
   setSoundMuted
 } from '../utils/soundFeedback';
-import { BOOKS_BY_ID } from '../data/books';
+import {
+  estimateQuestionTimeLimit,
+  MAX_ADAPTIVE_SECONDS,
+  MIN_ADAPTIVE_SECONDS,
+  QuestionTimeEstimate
+} from '../utils/quizTimer';
+import { BOOKS_BY_ID, READY_BOOKS } from '../data/books';
 import {
   EXAM_PACKS,
+  EXAM_PACKS_BY_ID,
   ExamPackId,
+  formatSelectedBooksLabel,
+  getAllStarredConcepts,
   getAllWeakConcepts,
+  getMultiBooksConcepts,
   getPackConcepts,
-  isWeakRecord
+  isPackIncludedInBooks,
+  isWeakRecord,
+  togglePackInBooks
 } from '../data/examPacks';
 import { getAllDueConcepts, getDueConcepts } from '../utils/srsEngine';
 import { MathFormula, MathText } from './MathText';
 
-const TIMED_SECONDS = 15;
-const TIMED_DURATION_MS = TIMED_SECONDS * 1000;
 const SURVIVAL_MAX_LIVES = 3;
 const TIMEOUT_CHOICE = '__TIMEOUT__';
+
+type ScopeTab = 'book' | 'multi' | 'special';
 
 interface QuizViewProps {
   bookId: ReadyBookId;
@@ -79,6 +95,8 @@ interface QuizViewProps {
   getGlobalBookStats?: (bookId: ReadyBookId) => BookGlobalStatsDoc | null;
   ensureGlobalBookStats?: (bookIds: ReadyBookId[]) => void;
   onShareQuiz: (payload: Extract<ShareModalPayload, { kind: 'quiz' }>) => void;
+  onStageChange?: (stage: 'setup' | 'playing' | 'summary') => void;
+  onOpenBookPicker?: () => void;
   onOpenBattle?: () => void;
   onOpenGsatPractice?: (preset?: GsatPracticePreset) => void;
 }
@@ -109,6 +127,7 @@ interface BuiltQuestion {
   options: string[];
   correctAnswer: string;
   explanation: string;
+  timeEstimate: QuestionTimeEstimate;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -123,12 +142,12 @@ function shuffle<T>(arr: T[]): T[] {
 function buildQuestionForConcept(
   concept: ConceptItem,
   mode: QuizMode,
-  allConcepts: ConceptItem[],
+  sameBookConcepts: ConceptItem[],
   idx: number
 ): BuiltQuestion {
   let pickedKind: BuiltQuestion['kind'];
   if (mode === 'mcq') {
-    pickedKind = idx % 3 === 2 && allConcepts.length >= 4 ? 'reverse-mcq' : 'mcq';
+    pickedKind = idx % 3 === 2 && sameBookConcepts.length >= 4 ? 'reverse-mcq' : 'mcq';
   } else if (mode === 'cloze') {
     pickedKind = 'cloze';
   } else if (mode === 'tf') {
@@ -138,55 +157,68 @@ function buildQuestionForConcept(
     pickedKind = pool[idx % pool.length];
   }
 
+  let prompt: string;
+  let formulaHint: string | undefined;
+  let options: string[];
+  let correctAnswer: string;
+  let explanation: string;
+  let uid: string;
+
   if (pickedKind === 'reverse-mcq') {
-    const others = shuffle(allConcepts.filter((c) => c.id !== concept.id))
+    const others = shuffle(sameBookConcepts.filter((c) => c.id !== concept.id))
       .slice(0, 3)
       .map((c) => c.name);
-    return {
-      uid: `${concept.id}-rev-${idx}`,
-      concept,
-      kind: 'reverse-mcq',
-      prompt: `下列哪一個專有名詞或定理，對應到敘述：「${concept.statement}」？`,
-      formulaHint: concept.symbol,
-      options: shuffle([concept.name, ...others]),
-      correctAnswer: concept.name,
-      explanation: `正解為「${concept.name}」。前提提醒：${concept.conditions}`
-    };
+    uid = `${concept.id}-rev-${idx}`;
+    prompt = `下列哪一個專有名詞或定理，對應到敘述：「${concept.statement}」？`;
+    formulaHint = concept.symbol;
+    options = shuffle([concept.name, ...others]);
+    correctAnswer = concept.name;
+    explanation = `正解為「${concept.name}」。前提提醒：${concept.conditions}`;
+  } else if (pickedKind === 'cloze') {
+    uid = `${concept.id}-cloze-${idx}`;
+    prompt = concept.quiz.clozeTemplate;
+    options = shuffle(concept.quiz.clozeOptions);
+    correctAnswer = concept.quiz.clozeAnswer;
+    explanation = `完整觀念：${concept.statement}`;
+  } else if (pickedKind === 'tf') {
+    uid = `${concept.id}-tf-${idx}`;
+    prompt = concept.quiz.tfStatement;
+    options = ['○ 正確', '× 錯誤'];
+    correctAnswer = concept.quiz.tfAnswer ? '○ 正確' : '× 錯誤';
+    explanation = concept.quiz.tfReason;
+  } else {
+    uid = `${concept.id}-mcq-${idx}`;
+    prompt = concept.quiz.mcqPrompt;
+    options = shuffle([concept.quiz.mcqCorrect, ...concept.quiz.mcqDistractors]);
+    correctAnswer = concept.quiz.mcqCorrect;
+    explanation = `核心定義：${concept.statement}（前提：${concept.conditions}）`;
   }
 
-  if (pickedKind === 'cloze') {
-    return {
-      uid: `${concept.id}-cloze-${idx}`,
-      concept,
-      kind: 'cloze',
-      prompt: concept.quiz.clozeTemplate,
-      options: shuffle(concept.quiz.clozeOptions),
-      correctAnswer: concept.quiz.clozeAnswer,
-      explanation: `完整觀念：${concept.statement}`
-    };
-  }
-
-  if (pickedKind === 'tf') {
-    return {
-      uid: `${concept.id}-tf-${idx}`,
-      concept,
-      kind: 'tf',
-      prompt: concept.quiz.tfStatement,
-      options: ['○ 正確', '× 錯誤'],
-      correctAnswer: concept.quiz.tfAnswer ? '○ 正確' : '× 錯誤',
-      explanation: concept.quiz.tfReason
-    };
-  }
+  const timeEstimate = estimateQuestionTimeLimit({
+    kind: pickedKind,
+    prompt,
+    options,
+    formulaHint,
+    concept
+  });
 
   return {
-    uid: `${concept.id}-mcq-${idx}`,
+    uid,
     concept,
-    kind: 'mcq',
-    prompt: concept.quiz.mcqPrompt,
-    options: shuffle([concept.quiz.mcqCorrect, ...concept.quiz.mcqDistractors]),
-    correctAnswer: concept.quiz.mcqCorrect,
-    explanation: `核心定義：${concept.statement}（前提：${concept.conditions}）`
+    kind: pickedKind,
+    prompt,
+    formulaHint,
+    options,
+    correctAnswer,
+    explanation,
+    timeEstimate
   };
+}
+
+function scopeToTab(scope: QuizScopeKind): ScopeTab {
+  if (scope === 'books' || scope === 'pack') return 'multi';
+  if (scope === 'due' || scope === 'allWeak' || scope === 'allStarred') return 'special';
+  return 'book';
 }
 
 export const QuizView: React.FC<QuizViewProps> = ({
@@ -201,13 +233,18 @@ export const QuizView: React.FC<QuizViewProps> = ({
   getGlobalBookStats,
   ensureGlobalBookStats,
   onShareQuiz,
-  onOpenBattle,
-  onOpenGsatPractice
+  onStageChange,
+  onOpenBookPicker
 }) => {
   const allUnitNums = useMemo(() => units.map((u) => u.unitNumber), [units]);
   const [scopeKind, setScopeKind] = useState<QuizScopeKind>('units');
+  const [scopeTab, setScopeTab] = useState<ScopeTab>('book');
   const [selectedUnits, setSelectedUnits] = useState<number[]>(allUnitNums);
-  const [selectedPack, setSelectedPack] = useState<ExamPackId>('gsat_a');
+  const [selectedBooks, setSelectedBooks] = useState<ReadyBookId[]>(() => [
+    ...EXAM_PACKS_BY_ID.gsat_a.bookIds
+  ]);
+  const [showUnitPicker, setShowUnitPicker] = useState(false);
+  const [showBookPicker, setShowBookPicker] = useState(false);
   const [mode, setMode] = useState<QuizMode>('mixed');
   const [challengeMode, setChallengeMode] = useState<QuizChallengeMode>('normal');
   const [questionCount, setQuestionCount] = useState<number>(10);
@@ -223,7 +260,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [maxCombo, setMaxCombo] = useState(0);
   const [lives, setLives] = useState(SURVIVAL_MAX_LIVES);
   const [isDefeated, setIsDefeated] = useState(false);
-  const [timeLeftMs, setTimeLeftMs] = useState(TIMED_DURATION_MS);
+  const [timeLeftMs, setTimeLeftMs] = useState(MIN_ADAPTIVE_SECONDS * 1000);
   const [stage, setStage] = useState<'setup' | 'playing' | 'summary'>('setup');
   const consumedTokenRef = useRef<number | null>(null);
   const reportedCountRef = useRef<number>(0);
@@ -231,6 +268,17 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const isTimed = challengeMode === 'timed' || challengeMode === 'reaper';
   const isSurvival = challengeMode === 'survival' || challengeMode === 'reaper';
+
+  // 回報測驗階段給外層（作答／結算中自動隱藏頂部多餘選單，專心答題）
+  useEffect(() => {
+    onStageChange?.(stage);
+  }, [stage, onStageChange]);
+
+  useEffect(() => {
+    return () => {
+      onStageChange?.('setup');
+    };
+  }, [onStageChange]);
 
   const handleToggleSound = () => {
     setSoundMutedState((prev) => setSoundMuted(!prev));
@@ -256,10 +304,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const resolvePool = (
     scope: QuizScopeKind,
     unitNums: number[],
-    packId: ExamPackId
+    bookIds: ReadyBookId[],
+    packId?: ExamPackId
   ): ConceptItem[] => {
-    if (scope === 'pack') return getPackConcepts(packId);
+    if (scope === 'books') return getMultiBooksConcepts(bookIds);
+    if (scope === 'pack') return getPackConcepts(packId ?? 'gsat_a');
     if (scope === 'allWeak') return getAllWeakConcepts(getRecord);
+    if (scope === 'allStarred') return getAllStarredConcepts(getRecord);
     if (scope === 'due') return getAllDueConcepts(getRecord);
     if (scope === 'bookDue') return getDueConcepts(concepts, getRecord);
     return concepts.filter((c) => {
@@ -294,23 +345,33 @@ export const QuizView: React.FC<QuizViewProps> = ({
     if (consumedTokenRef.current === launchConfig.token) return;
     consumedTokenRef.current = launchConfig.token;
 
-    const nextScope = launchConfig.scopeKind;
+    const rawScope = launchConfig.scopeKind;
+    const nextScope: QuizScopeKind = rawScope === 'pack' ? 'books' : rawScope;
     const validUnits = launchConfig.units?.filter((n) => allUnitNums.includes(n));
     const nextUnits = validUnits && validUnits.length > 0 ? validUnits : allUnitNums;
-    const nextPack = launchConfig.packId ?? 'gsat_a';
+    const nextBooks: ReadyBookId[] =
+      launchConfig.selectedBooks && launchConfig.selectedBooks.length > 0
+        ? launchConfig.selectedBooks
+        : launchConfig.packId
+          ? [...EXAM_PACKS_BY_ID[launchConfig.packId].bookIds]
+          : selectedBooks;
     const nextMode = launchConfig.mode ?? 'mixed';
     const nextChallenge = launchConfig.challenge ?? 'normal';
     const nextCount = launchConfig.count ?? 10;
 
     setScopeKind(nextScope);
+    setScopeTab(scopeToTab(nextScope));
     setSelectedUnits(nextUnits);
-    setSelectedPack(nextPack);
+    setSelectedBooks(nextBooks);
+    // 已指定範圍進入測驗時，預設自動收合細部單元／冊別選單，版面更清爽
+    setShowUnitPicker(false);
+    setShowBookPicker(false);
     setMode(nextMode);
     setChallengeMode(nextChallenge);
     setQuestionCount(nextCount);
 
     if (launchConfig.autostart) {
-      const pool = resolvePool(nextScope, nextUnits, nextPack);
+      const pool = resolvePool(nextScope, nextUnits, nextBooks, launchConfig.packId);
       if (pool.length > 0) {
         const built = buildQuestions(
           pool,
@@ -331,7 +392,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         setMaxCombo(0);
         setLives(SURVIVAL_MAX_LIVES);
         setIsDefeated(false);
-        setTimeLeftMs(TIMED_DURATION_MS);
+        setTimeLeftMs(built[0]?.timeEstimate.durationMs ?? MIN_ADAPTIVE_SECONDS * 1000);
         setStage('playing');
       } else {
         setStage('setup');
@@ -341,6 +402,30 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [launchConfig, allUnitNums, concepts, getRecord]);
+
+  const handleSwitchScopeTab = (nextTab: ScopeTab) => {
+    setScopeTab(nextTab);
+    if (nextTab === 'book') {
+      if (
+        scopeKind !== 'units' &&
+        scopeKind !== 'weak' &&
+        scopeKind !== 'starred' &&
+        scopeKind !== 'bookDue'
+      ) {
+        setScopeKind('units');
+      }
+    } else if (nextTab === 'multi') {
+      setScopeKind('books');
+      if (selectedBooks.length === 0) {
+        setSelectedBooks([...EXAM_PACKS_BY_ID.gsat_a.bookIds]);
+      }
+    } else {
+      if (scopeKind !== 'due' && scopeKind !== 'allWeak' && scopeKind !== 'allStarred') {
+        const allDueLen = getAllDueConcepts(getRecord).length;
+        setScopeKind(allDueLen > 0 ? 'due' : 'allWeak');
+      }
+    }
+  };
 
   const toggleUnit = (uNum: number) => {
     setScopeKind('units');
@@ -352,12 +437,34 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const applyPresetUnits = (nums: number[]) => {
     setScopeKind('units');
     setSelectedUnits(nums);
+    // 選好本冊全冊或段考範圍後自動收合細部單元清單，減少畫面干擾
+    setShowUnitPicker(false);
+  };
+
+  const handleToggleExamPack = (packId: ExamPackId) => {
+    setScopeTab('multi');
+    setScopeKind('books');
+    setSelectedBooks((prev) => togglePackInBooks(packId, prev));
+  };
+
+  const handleToggleBook = (targetId: ReadyBookId) => {
+    setScopeTab('multi');
+    setScopeKind('books');
+    setSelectedBooks((prev) => {
+      const set = new Set<ReadyBookId>(prev);
+      if (set.has(targetId)) {
+        set.delete(targetId);
+      } else {
+        set.add(targetId);
+      }
+      return READY_BOOKS.filter((b) => set.has(b.id)).map((b) => b.id);
+    });
   };
 
   const scopedPool = useMemo(
-    () => resolvePool(scopeKind, selectedUnits, selectedPack),
+    () => resolvePool(scopeKind, selectedUnits, selectedBooks),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [concepts, scopeKind, selectedUnits, selectedPack, getRecord]
+    [concepts, scopeKind, selectedUnits, selectedBooks, getRecord]
   );
 
   const startQuiz = (customPool?: ConceptItem[]) => {
@@ -382,7 +489,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setMaxCombo(0);
     setLives(SURVIVAL_MAX_LIVES);
     setIsDefeated(false);
-    setTimeLeftMs(TIMED_DURATION_MS);
+    setTimeLeftMs(built[0]?.timeEstimate.durationMs ?? MIN_ADAPTIVE_SECONDS * 1000);
     setStage('playing');
   };
 
@@ -411,7 +518,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
       setIsDefeated(true);
     }
 
-    // 播放即時音效與手機微震動回饋
     if (ok) {
       playCorrectFeedback(nextCombo);
     } else if (timedOut) {
@@ -420,22 +526,22 @@ export const QuizView: React.FC<QuizViewProps> = ({
       playWrongFeedback();
     }
 
-    // 答完最後一題或三命歸零陣亡時，立刻打包上報本場統計（單次批次寫入，防中途關閉漏記）
     if (currentIndex + 1 >= questions.length || defeatedNow) {
       flushQuizBatch(nextAnswers, nextMaxCombo);
     }
   };
 
-  // 保存最新選答函式參照，供限時倒數計時器到期時安全呼叫
   const handleSelectOptionRef = useRef(handleSelectOption);
   handleSelectOptionRef.current = handleSelectOption;
 
-  // F04：死神限時 15 秒倒數計時器（答題後自動暫停，換題重設）
+  // 智慧動態限時倒數計時器（每題依題目計算與公式複雜度自動配給 15–45 秒）
   useEffect(() => {
     if (stage !== 'playing' || !isTimed || selectedOption !== null) return;
+    const currentQ = questions[currentIndex];
+    const durationMs = currentQ?.timeEstimate.durationMs ?? MIN_ADAPTIVE_SECONDS * 1000;
 
-    const deadline = Date.now() + TIMED_DURATION_MS;
-    setTimeLeftMs(TIMED_DURATION_MS);
+    const deadline = Date.now() + durationMs;
+    setTimeLeftMs(durationMs);
     lastTickSecRef.current = null;
 
     const timerId = window.setInterval(() => {
@@ -455,7 +561,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }, 80);
 
     return () => window.clearInterval(timerId);
-  }, [stage, isTimed, currentIndex, selectedOption]);
+  }, [stage, isTimed, currentIndex, selectedOption, questions]);
 
   const handleAbortQuiz = () => {
     flushQuizBatch(answers, maxCombo);
@@ -464,9 +570,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const handleNext = () => {
     if (!isDefeated && currentIndex + 1 < questions.length) {
-      setCurrentIndex((i) => i + 1);
+      const nextIdx = currentIndex + 1;
+      const nextDuration =
+        questions[nextIdx]?.timeEstimate.durationMs ?? MIN_ADAPTIVE_SECONDS * 1000;
+      setCurrentIndex(nextIdx);
       setSelectedOption(null);
-      setTimeLeftMs(TIMED_DURATION_MS);
+      setTimeLeftMs(nextDuration);
       lastTickSecRef.current = null;
     } else {
       flushQuizBatch(answers, maxCombo);
@@ -493,11 +602,24 @@ export const QuizView: React.FC<QuizViewProps> = ({
   };
 
   if (stage === 'setup') {
+    const currentBook = BOOKS_BY_ID[bookId];
     const weakCount = concepts.filter((c) => isWeakRecord(getRecord(c.id))).length;
     const starredCount = concepts.filter((c) => getRecord(c.id).starred).length;
     const allWeakCount = getAllWeakConcepts(getRecord).length;
+    const allStarredCount = getAllStarredConcepts(getRecord).length;
     const allDueCount = getAllDueConcepts(getRecord).length;
     const bookDueCount = getDueConcepts(concepts, getRecord).length;
+
+    const bookScopeSummary =
+      scopeKind === 'bookDue'
+        ? `${currentBook.title}・今日待斬`
+        : scopeKind === 'weak'
+          ? `${currentBook.title}・不熟／錯題`
+          : scopeKind === 'starred'
+            ? `${currentBook.title}・星號收藏`
+            : `${currentBook.title}・${formatUnitNumbersCompact(selectedUnits, units.length)}`;
+
+    const multiScopeSummary = formatSelectedBooksLabel(selectedBooks);
 
     return (
       <div className="view-container">
@@ -507,14 +629,18 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <Swords size={22} className="icon-red" />
               <div>
                 <h2>死神觀念測驗</h2>
-                <p className="section-sub">支援自訂跨單元複選、段考範圍、限時生存與跨冊抽考</p>
+                <p className="section-sub">支援跨冊多選聯考、智慧動態限時與段考精準抽題</p>
               </div>
             </div>
             <button
               type="button"
               className={`sound-toggle-pill ${soundMuted ? 'muted' : 'active'}`}
               onClick={handleToggleSound}
-              title={soundMuted ? '目前靜音（點此開啟答題音效與微震動）' : '目前開啟音效與微震動（點此靜音）'}
+              title={
+                soundMuted
+                  ? '目前靜音（點此開啟答題音效與微震動）'
+                  : '目前開啟音效與微震動（點此靜音）'
+              }
               aria-label={soundMuted ? '開啟音效與震動' : '靜音'}
             >
               {soundMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
@@ -522,156 +648,327 @@ export const QuizView: React.FC<QuizViewProps> = ({
             </button>
           </div>
 
-          {onOpenBattle && (
-            <button
-              type="button"
-              className="battle-launch-banner"
-              onClick={onOpenBattle}
-            >
-              <div className="blb-icon">
-                <Zap size={20} />
-              </div>
-              <div className="blb-text">
-                <strong>⚡ 死神即時對戰大廳（1v1・多人混戰・紅藍分隊）</strong>
-                <span>開房產生 6 碼房號與 QR Code，和同學同步搶答 PK 或全班團戰！</span>
-              </div>
-              <ArrowRight size={17} className="blb-arrow" />
-            </button>
-          )}
-
-          {onOpenGsatPractice && (
-            <button
-              type="button"
-              className="gsat-launch-banner"
-              onClick={() => onOpenGsatPractice()}
-            >
-              <div className="glb-icon">
-                <FileCheck2 size={20} />
-              </div>
-              <div className="blb-text">
-                <strong>📜 歷屆學測真題實戰室（100–115 年・420 題）</strong>
-                <span>單選／多選學測計分／選填單格自動批改，附官方答對率與對應觀念卡反查！</span>
-              </div>
-              <ArrowRight size={17} className="blb-arrow" />
-            </button>
-          )}
-
+          {/* 1. 測驗範圍（精簡三分頁，不雜亂） */}
           <div className="setup-group">
-            <label className="setup-label">0. 跨冊大考範圍（不受上方冊別限制）</label>
-            <div className="pack-grid">
-              {EXAM_PACKS.map((pack) => {
-                const active = scopeKind === 'pack' && selectedPack === pack.id;
-                return (
+            <div className="setup-label-row">
+              <label className="setup-label">1. 選擇測驗範圍</label>
+              <span className="pool-count-pill">題庫池 {scopedPool.length} 則</span>
+            </div>
+
+            <div className="scope-mode-tabs" role="tablist" aria-label="選擇測驗範圍類型">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scopeTab === 'book'}
+                className={`scope-mode-tab ${scopeTab === 'book' ? 'active' : ''}`}
+                onClick={() => handleSwitchScopeTab('book')}
+              >
+                <BookOpen size={14} />
+                <span>本冊／段考</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scopeTab === 'multi'}
+                className={`scope-mode-tab ${scopeTab === 'multi' ? 'active' : ''}`}
+                onClick={() => handleSwitchScopeTab('multi')}
+              >
+                <Layers size={14} />
+                <span>跨冊多選</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scopeTab === 'special'}
+                className={`scope-mode-tab ${scopeTab === 'special' ? 'active' : ''}`}
+                onClick={() => handleSwitchScopeTab('special')}
+              >
+                <Sparkles size={14} />
+                <span>專項複習</span>
+              </button>
+            </div>
+
+            {/* 分頁 A：本冊／段考（單元選單預設收合隱藏，需微調再展開） */}
+            {scopeTab === 'book' && (
+              <div className="scope-panel">
+                <div className="scope-book-bar">
+                  <div className="scope-book-info">
+                    <span className="scope-book-kicker">目前冊別</span>
+                    <strong>{currentBook.shortTitle}</strong>
+                  </div>
+                  {onOpenBookPicker && (
+                    <button
+                      type="button"
+                      className="ghost-btn compact"
+                      onClick={onOpenBookPicker}
+                    >
+                      <span>更換冊別</span>
+                      <ChevronDown size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="scope-grid">
                   <button
-                    key={pack.id}
                     type="button"
-                    className={`pack-pill ${active ? 'active' : ''}`}
+                    className={`choice-pill ${
+                      scopeKind === 'units' && selectedUnits.length === allUnitNums.length
+                        ? 'active'
+                        : ''
+                    }`}
+                    onClick={() => applyPresetUnits(allUnitNums)}
+                  >
+                    全冊 ({concepts.length})
+                  </button>
+                  {examPresets.map((preset) => {
+                    const presetKey = preset.units.join(',');
+                    const isActive =
+                      scopeKind === 'units' && selectedUnits.join(',') === presetKey;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        className={`choice-pill ${isActive ? 'active' : ''}`}
+                        onClick={() => applyPresetUnits(preset.units)}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className={`choice-pill ${scopeKind === 'bookDue' ? 'active' : ''}`}
                     onClick={() => {
-                      setScopeKind('pack');
-                      setSelectedPack(pack.id);
+                      setScopeKind('bookDue');
+                      setShowUnitPicker(false);
                     }}
                   >
-                    <strong>{pack.label}</strong>
-                    <span>
-                      {pack.desc}・{getPackConcepts(pack.id).length} 則
+                    ⏰ 待斬 ({bookDueCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${scopeKind === 'weak' ? 'active' : ''}`}
+                    onClick={() => {
+                      setScopeKind('weak');
+                      setShowUnitPicker(false);
+                    }}
+                  >
+                    錯題 ({weakCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${scopeKind === 'starred' ? 'active' : ''}`}
+                    onClick={() => {
+                      setScopeKind('starred');
+                      setShowUnitPicker(false);
+                    }}
+                  >
+                    ★ 收藏 ({starredCount})
+                  </button>
+                </div>
+
+                {/* 可收合單元微調面板（預設隱藏，避免佔滿畫面） */}
+                <div className="collapsible-picker-box">
+                  <button
+                    type="button"
+                    className="collapsible-picker-toggle"
+                    onClick={() => setShowUnitPicker((v) => !v)}
+                    aria-expanded={showUnitPicker}
+                  >
+                    <span className="cpt-summary">
+                      已選：<strong>{bookScopeSummary}</strong>
+                    </span>
+                    <span className="cpt-action">
+                      <span>{showUnitPicker ? '隱藏單元選單' : '微調單元'}</span>
+                      {showUnitPicker ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </span>
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                className={`pack-pill srs-due-pill ${scopeKind === 'due' ? 'active' : ''}`}
-                onClick={() => setScopeKind('due')}
-              >
-                <strong>⏰ 今日待斬（遺忘曲線）</strong>
-                <span>全 10 冊到期複習・{allDueCount} 則</span>
-              </button>
-              <button
-                type="button"
-                className={`pack-pill danger ${scopeKind === 'allWeak' ? 'active' : ''}`}
-                onClick={() => setScopeKind('allWeak')}
-              >
-                <strong>跨冊總錯題本</strong>
-                <span>全 10 冊不熟／錯題・{allWeakCount} 則</span>
-              </button>
-            </div>
-          </div>
 
-          <div className="setup-group">
-            <label className="setup-label">1. 本冊範圍／段考組合（{BOOKS_BY_ID[bookId].title}）</label>
-            <div className="scope-grid">
-              <button
-                className={`choice-pill ${
-                  scopeKind === 'units' && selectedUnits.length === allUnitNums.length
-                    ? 'active'
-                    : ''
-                }`}
-                onClick={() => applyPresetUnits(allUnitNums)}
-              >
-                全冊 ({concepts.length})
-              </button>
-              {examPresets.map((preset) => {
-                const presetKey = preset.units.join(',');
-                const isActive =
-                  scopeKind === 'units' && selectedUnits.join(',') === presetKey;
-                return (
+                  {showUnitPicker && (
+                    <div className="collapsible-picker-body">
+                      <div className="unit-picker-head">
+                        <span className="setup-sub-label">可複選指定單元</span>
+                        <div className="unit-picker-head-actions">
+                          <button
+                            type="button"
+                            className="text-link-btn"
+                            onClick={() => {
+                              setScopeKind('units');
+                              setSelectedUnits(allUnitNums);
+                            }}
+                          >
+                            全選
+                          </button>
+                          {scopeKind === 'units' && selectedUnits.length > 0 && (
+                            <button
+                              type="button"
+                              className="text-link-btn"
+                              onClick={() => setSelectedUnits([])}
+                            >
+                              清空
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="unit-multi-grid">
+                        {units.map((u) => {
+                          const count = concepts.filter(
+                            (c) => c.unitNumber === u.unitNumber
+                          ).length;
+                          const active =
+                            scopeKind === 'units' && selectedUnits.includes(u.unitNumber);
+                          return (
+                            <button
+                              key={u.unitNumber}
+                              type="button"
+                              className={`unit-toggle-chip ${active ? 'active' : ''}`}
+                              onClick={() => toggleUnit(u.unitNumber)}
+                            >
+                              <span className="ut-code">
+                                U{String(u.unitNumber).padStart(2, '0')}
+                              </span>
+                              <span className="ut-title">{u.title}</span>
+                              <span className="ut-count">{count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 分頁 B：跨冊多選（支援學測 A＋學測 B 複選、全 10 冊任意複選） */}
+            {scopeTab === 'multi' && (
+              <div className="scope-panel">
+                <p className="multi-hint-line">
+                  支援複選組合（例如同時勾選<strong>學測數 A ＋ 學測數 B</strong>），重複冊別將自動去重。
+                </p>
+
+                <div className="pack-grid">
+                  {EXAM_PACKS.map((pack) => {
+                    const active = isPackIncludedInBooks(pack.id, selectedBooks);
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        className={`pack-pill multi-check-pill ${active ? 'active' : ''}`}
+                        onClick={() => handleToggleExamPack(pack.id)}
+                        aria-pressed={active}
+                      >
+                        <div className="pack-pill-head">
+                          <strong>{pack.label}</strong>
+                          <span className={`pack-check-dot ${active ? 'checked' : ''}`}>
+                            {active && <Check size={12} />}
+                          </span>
+                        </div>
+                        <span>
+                          {pack.desc}・{getPackConcepts(pack.id).length} 則
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="collapsible-picker-box">
                   <button
-                    key={preset.label}
-                    className={`choice-pill ${isActive ? 'active' : ''}`}
-                    onClick={() => applyPresetUnits(preset.units)}
+                    type="button"
+                    className="collapsible-picker-toggle"
+                    onClick={() => setShowBookPicker((v) => !v)}
+                    aria-expanded={showBookPicker}
                   >
-                    {preset.label}
+                    <span className="cpt-summary">
+                      已選：<strong>{multiScopeSummary}</strong>（{selectedBooks.length} 冊）
+                    </span>
+                    <span className="cpt-action">
+                      <span>{showBookPicker ? '收合各冊' : '自訂個別冊別'}</span>
+                      {showBookPicker ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </span>
                   </button>
-                );
-              })}
-              <button
-                className={`choice-pill ${scopeKind === 'bookDue' ? 'active' : ''}`}
-                onClick={() => setScopeKind('bookDue')}
-              >
-                ⏰ 今日待斬 ({bookDueCount})
-              </button>
-              <button
-                className={`choice-pill ${scopeKind === 'weak' ? 'active' : ''}`}
-                onClick={() => setScopeKind('weak')}
-              >
-                不熟／錯題 ({weakCount})
-              </button>
-              <button
-                className={`choice-pill ${scopeKind === 'starred' ? 'active' : ''}`}
-                onClick={() => setScopeKind('starred')}
-              >
-                ★ 收藏 ({starredCount})
-              </button>
-            </div>
 
-            <div className="unit-picker-head">
-              <span className="setup-sub-label">
-                自訂勾選單元（目前題庫池：{scopedPool.length} 則）
-              </span>
-              {scopeKind === 'units' && selectedUnits.length > 0 && (
-                <button className="text-link-btn" onClick={() => setSelectedUnits([])}>
-                  清空勾選
-                </button>
-              )}
-            </div>
+                  {showBookPicker && (
+                    <div className="collapsible-picker-body">
+                      <div className="unit-picker-head">
+                        <span className="setup-sub-label">任意複選全 10 冊</span>
+                        <div className="unit-picker-head-actions">
+                          <button
+                            type="button"
+                            className="text-link-btn"
+                            onClick={() => setSelectedBooks(READY_BOOKS.map((b) => b.id))}
+                          >
+                            全選 10 冊
+                          </button>
+                          {selectedBooks.length > 0 && (
+                            <button
+                              type="button"
+                              className="text-link-btn"
+                              onClick={() => setSelectedBooks([])}
+                            >
+                              清空
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-            <div className="unit-multi-grid">
-              {units.map((u) => {
-                const count = concepts.filter((c) => c.unitNumber === u.unitNumber).length;
-                const active = scopeKind === 'units' && selectedUnits.includes(u.unitNumber);
-                return (
+                      <div className="book-multi-grid">
+                        {READY_BOOKS.map((book) => {
+                          const checked = selectedBooks.includes(book.id);
+                          return (
+                            <button
+                              key={book.id}
+                              type="button"
+                              className={`book-multi-chip ${checked ? 'active' : ''}`}
+                              onClick={() => handleToggleBook(book.id)}
+                              aria-pressed={checked}
+                            >
+                              <span className={`pack-check-dot small ${checked ? 'checked' : ''}`}>
+                                {checked && <Check size={10} />}
+                              </span>
+                              <span className="bmc-name">{book.title}</span>
+                              <span className="bmc-count">{book.concepts.length}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 分頁 C：全 10 冊專項複習 */}
+            {scopeTab === 'special' && (
+              <div className="scope-panel">
+                <div className="pack-grid">
                   <button
-                    key={u.unitNumber}
-                    className={`unit-toggle-chip ${active ? 'active' : ''}`}
-                    onClick={() => toggleUnit(u.unitNumber)}
+                    type="button"
+                    className={`pack-pill srs-due-pill ${scopeKind === 'due' ? 'active' : ''}`}
+                    onClick={() => setScopeKind('due')}
                   >
-                    <span className="ut-code">U{String(u.unitNumber).padStart(2, '0')}</span>
-                    <span className="ut-title">{u.title}</span>
-                    <span className="ut-count">{count}</span>
+                    <strong>⏰ 今日待斬（遺忘曲線）</strong>
+                    <span>全 10 冊到期複習・{allDueCount} 則</span>
                   </button>
-                );
-              })}
-            </div>
+                  <button
+                    type="button"
+                    className={`pack-pill danger ${scopeKind === 'allWeak' ? 'active' : ''}`}
+                    onClick={() => setScopeKind('allWeak')}
+                  >
+                    <strong>🔥 跨冊總錯題本</strong>
+                    <span>全 10 冊不熟／曾答錯・{allWeakCount} 則</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`pack-pill ${scopeKind === 'allStarred' ? 'active' : ''}`}
+                    onClick={() => setScopeKind('allStarred')}
+                  >
+                    <strong>★ 跨冊星號收藏</strong>
+                    <span>全 10 冊星號重點・{allStarredCount} 則</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="setup-group">
@@ -701,6 +998,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               ].map((m) => (
                 <button
                   key={m.id}
+                  type="button"
                   className={`mode-card ${mode === m.id ? 'active' : ''}`}
                   onClick={() => setMode(m.id)}
                 >
@@ -712,7 +1010,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           </div>
 
           <div className="setup-group">
-            <label className="setup-label">3. 死神挑戰規則（音效＋震動回饋）</label>
+            <label className="setup-label">3. 挑戰規則（計算題自動加時）</label>
             <div className="challenge-grid">
               {[
                 {
@@ -723,8 +1021,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 },
                 {
                   id: 'timed' as QuizChallengeMode,
-                  title: `限時 ${TIMED_SECONDS} 秒`,
-                  desc: `每題倒數 ${TIMED_SECONDS} 秒，超時視同踩雷`,
+                  title: '智慧限時',
+                  desc: `觀念題 ${MIN_ADAPTIVE_SECONDS}–20 秒，計算題自動加至 30–${MAX_ADAPTIVE_SECONDS} 秒`,
                   icon: <Timer size={15} />
                 },
                 {
@@ -736,7 +1034,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {
                   id: 'reaper' as QuizChallengeMode,
                   title: '死神地獄',
-                  desc: `限時 ${TIMED_SECONDS} 秒 ＋ 三命生存雙重壓迫`,
+                  desc: `智慧限時（${MIN_ADAPTIVE_SECONDS}–${MAX_ADAPTIVE_SECONDS} 秒）＋ 三命生存雙重壓迫`,
                   icon: <Skull size={15} />
                 }
               ].map((c) => (
@@ -767,6 +1065,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               ).map((n) => (
                 <button
                   key={n}
+                  type="button"
                   className={`choice-pill ${questionCount === n ? 'active' : ''}`}
                   onClick={() => setQuestionCount(n)}
                 >
@@ -778,6 +1077,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
           <div className="quiz-setup-actions">
             <button
+              type="button"
               className="primary-btn full-width large"
               disabled={scopedPool.length === 0}
               onClick={() => startQuiz()}
@@ -785,7 +1085,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <Swords size={18} />
               <span>
                 {scopedPool.length === 0
-                  ? '請至少勾選一個單元或確認範圍內有題目'
+                  ? '請至少勾選一個冊別／單元，或確認範圍內有題目'
                   : challengeMode === 'normal'
                     ? `開始挑戰（共 ${Math.min(questionCount, scopedPool.length)} 題）`
                     : `開始「${QUIZ_CHALLENGE_LABELS[challengeMode]}」（共 ${Math.min(
@@ -798,14 +1098,17 @@ export const QuizView: React.FC<QuizViewProps> = ({
             <button
               type="button"
               className="secondary-btn full-width"
-              disabled={scopeKind === 'units' && selectedUnits.length === 0}
+              disabled={
+                (scopeKind === 'units' && selectedUnits.length === 0) ||
+                (scopeKind === 'books' && selectedBooks.length === 0)
+              }
               onClick={() =>
                 onShareQuiz({
                   kind: 'quiz',
                   bookId,
                   scopeKind,
                   selectedUnits,
-                  packId: scopeKind === 'pack' ? selectedPack : undefined,
+                  selectedBooks: scopeKind === 'books' ? selectedBooks : undefined,
                   mode,
                   challenge: challengeMode,
                   questionCount
@@ -827,7 +1130,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
     const isTimedOut = selectedOption === TIMEOUT_CHOICE;
     const isCorrect = !isTimedOut && selectedOption === q.correctAnswer;
     const pct = Math.round(((currentIndex + (isAnswered ? 1 : 0)) / questions.length) * 100);
-    const timePct = Math.max(0, Math.min(100, (timeLeftMs / TIMED_DURATION_MS) * 100));
+    const totalDurationMs = q.timeEstimate.durationMs;
+    const timePct = Math.max(0, Math.min(100, (timeLeftMs / totalDurationMs) * 100));
     const timeSecDisplay = (timeLeftMs / 1000).toFixed(1);
     const isTimeCritical = isTimed && !isAnswered && timeLeftMs <= 5000;
     const statType = toStatQuestionType(q.kind);
@@ -843,7 +1147,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       <div className="view-container">
         <div className="quiz-topbar">
           <div className="quiz-topbar-left">
-            <button className="ghost-btn compact" onClick={handleAbortQuiz}>
+            <button type="button" className="ghost-btn compact" onClick={handleAbortQuiz}>
               <X size={15} />
               <span>結束</span>
             </button>
@@ -891,16 +1195,29 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   </span>
                 </div>
               ) : (
-                <span className="hud-mode-tag">
+                <span className={`hud-mode-tag tier-${q.timeEstimate.tier}`}>
                   <Timer size={13} />
-                  <span>死神限時戰</span>
+                  <span>
+                    {q.timeEstimate.label}・本題 {q.timeEstimate.seconds}s
+                  </span>
                 </span>
               )}
 
               {isTimed && (
                 <span className={`timer-readout ${isTimeCritical ? 'urgent' : ''}`}>
+                  {isSurvival && (
+                    <span className={`timer-tier-mini tier-${q.timeEstimate.tier}`}>
+                      {q.timeEstimate.label} {q.timeEstimate.seconds}s
+                    </span>
+                  )}
                   <Timer size={14} />
-                  <span>{isAnswered ? (isTimedOut ? '0.0s 超時' : `${timeSecDisplay}s 鎖定`) : `${timeSecDisplay}s`}</span>
+                  <span>
+                    {isAnswered
+                      ? isTimedOut
+                        ? '0.0s 超時'
+                        : `${timeSecDisplay}s 鎖定`
+                      : `${timeSecDisplay}s`}
+                  </span>
                 </span>
               )}
             </div>
@@ -956,6 +1273,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               return (
                 <button
                   key={i}
+                  type="button"
                   className={`option-btn ${stateClass}`}
                   disabled={isAnswered}
                   onClick={() => handleSelectOption(opt)}
@@ -981,7 +1299,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {isCorrect ? (
                   <>
                     <CheckCircle2 size={18} />
-                    <span>{combo >= 3 ? `斬獲成功！${combo} 連斬發威！` : '斬獲成功！觀念精準'}</span>
+                    <span>
+                      {combo >= 3 ? `斬獲成功！${combo} 連斬發威！` : '斬獲成功！觀念精準'}
+                    </span>
                   </>
                 ) : isTimedOut ? (
                   <>
@@ -1034,7 +1354,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   </div>
                 </div>
               )}
-              <button className="primary-btn full-width" onClick={handleNext}>
+              <button type="button" className="primary-btn full-width" onClick={handleNext}>
                 <span>
                   {isDefeated
                     ? '💀 生命歸零・查看戰報'
@@ -1084,6 +1404,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         <div className="summary-actions">
           {wrongItems.length > 0 && (
             <button
+              type="button"
               className="primary-btn"
               onClick={() => startQuiz(wrongItems.map((w) => w.q.concept))}
             >
@@ -1091,7 +1412,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <span>只重練這 {wrongItems.length} 題錯題</span>
             </button>
           )}
-          <button className="secondary-btn" onClick={() => setStage('setup')}>
+          <button type="button" className="secondary-btn" onClick={() => setStage('setup')}>
             <RotateCcw size={16} />
             <span>重新設定測驗</span>
           </button>

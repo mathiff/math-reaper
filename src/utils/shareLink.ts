@@ -1,14 +1,24 @@
-import { allConcepts, BOOKS_BY_ID } from '../data/books';
+import { allConcepts, BOOKS_BY_ID, READY_BOOKS } from '../data/books';
 import { EXAM_PACKS_BY_ID, ExamPackId, isExamPackId } from '../data/examPacks';
 import { ConceptItem, QuizChallengeMode, QuizMode, ReadyBookId, TabId } from '../types';
 
-export type QuizScopeKind = 'units' | 'weak' | 'starred' | 'pack' | 'allWeak' | 'due' | 'bookDue';
+export type QuizScopeKind =
+  | 'units'
+  | 'weak'
+  | 'starred'
+  | 'pack'
+  | 'books'
+  | 'allWeak'
+  | 'allStarred'
+  | 'due'
+  | 'bookDue';
 
 export interface QuizLaunchConfig {
   token: number;
   scopeKind: QuizScopeKind;
   units?: number[];
   packId?: ExamPackId;
+  selectedBooks?: ReadyBookId[];
   mode?: QuizMode;
   challenge?: QuizChallengeMode;
   count?: number;
@@ -35,6 +45,7 @@ export type ShareModalPayload =
       scopeKind: QuizScopeKind;
       selectedUnits: number[];
       packId?: ExamPackId;
+      selectedBooks?: ReadyBookId[];
       mode: QuizMode;
       challenge?: QuizChallengeMode;
       questionCount: number;
@@ -58,9 +69,9 @@ export const QUIZ_MODE_LABELS: Record<QuizMode, string> = {
 
 export const QUIZ_CHALLENGE_LABELS: Record<QuizChallengeMode, string> = {
   normal: '標準模式',
-  timed: '限時 15 秒',
+  timed: '智慧限時（15–45 秒）',
   survival: '三命生存戰',
-  reaper: '死神地獄（15 秒＋三命）'
+  reaper: '死神地獄（智慧限時＋三命）'
 };
 
 const VALID_MODES = new Set<QuizMode>(['mixed', 'mcq', 'cloze', 'tf']);
@@ -112,6 +123,7 @@ export function buildQuizShareUrl(params: {
   scopeKind: QuizScopeKind;
   selectedUnits: number[];
   packId?: ExamPackId;
+  selectedBooks?: ReadyBookId[];
   mode: QuizMode;
   challenge?: QuizChallengeMode;
   questionCount: number;
@@ -121,12 +133,21 @@ export function buildQuizShareUrl(params: {
   const allUnitNums = book.units.map((u) => u.unitNumber);
   const sp = new URLSearchParams();
 
-  if (params.scopeKind === 'pack' && params.packId) {
+  if (params.scopeKind === 'books' && params.selectedBooks && params.selectedBooks.length > 0) {
+    const orderedBooks = READY_BOOKS.filter((b) => params.selectedBooks?.includes(b.id)).map(
+      (b) => b.id
+    );
+    sp.set('books', orderedBooks.join(','));
+    sp.set('tab', 'quiz');
+  } else if (params.scopeKind === 'pack' && params.packId) {
     sp.set('pack', params.packId);
     sp.set('tab', 'quiz');
   } else if (params.scopeKind === 'allWeak') {
     sp.set('tab', 'quiz');
     sp.set('scope', 'allweak');
+  } else if (params.scopeKind === 'allStarred') {
+    sp.set('tab', 'quiz');
+    sp.set('scope', 'allstarred');
   } else if (params.scopeKind === 'due') {
     sp.set('tab', 'quiz');
     sp.set('scope', 'due');
@@ -235,6 +256,7 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
   }
 
   const rawBook = sp.get('book')?.trim();
+  const rawBooks = sp.get('books')?.trim();
   const rawTab = sp.get('tab')?.trim();
   const rawUnits = sp.get('units')?.trim();
   const rawUnit = sp.get('unit')?.trim();
@@ -247,6 +269,7 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
 
   const hasAnyParam = Boolean(
     rawBook ||
+      rawBooks ||
       rawTab ||
       rawUnits ||
       rawUnit ||
@@ -273,11 +296,38 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
   };
   const parseAuto = () => rawAuto === '1' || rawAuto?.toLowerCase() === 'true';
 
-  // 2. 跨冊大考範圍（學測數 A／數 B、分科選修）、跨冊總錯題本與今日待斬
+  // 2. 跨冊多選（?books=math1,math2,math3a,math3b...）
+  if (rawBooks) {
+    const parsedBookSet = new Set(
+      rawBooks
+        .split(',')
+        .map((s) => s.trim())
+        .filter((id): id is ReadyBookId => id in BOOKS_BY_ID)
+    );
+    const orderedBooks = READY_BOOKS.filter((b) => parsedBookSet.has(b.id)).map((b) => b.id);
+    if (orderedBooks.length > 0) {
+      return {
+        bookId: orderedBooks[0],
+        tab: 'quiz',
+        quizConfig: {
+          token: Date.now(),
+          scopeKind: 'books',
+          selectedBooks: orderedBooks,
+          mode: parseMode(),
+          challenge: parseChallenge(),
+          count: parseCount(),
+          autostart: parseAuto()
+        }
+      };
+    }
+  }
+
+  // 2.5 跨冊大考範圍（學測數 A／數 B、分科選修）、跨冊總錯題本、全收藏與今日待斬
   const lowerScope = rawScope?.toLowerCase();
   const isAllWeak = lowerScope === 'allweak';
+  const isAllStarred = lowerScope === 'allstarred';
   const isAllDue = lowerScope === 'due';
-  if (isExamPackId(rawPack) || isAllWeak || isAllDue) {
+  if (isExamPackId(rawPack) || isAllWeak || isAllStarred || isAllDue) {
     const fallbackBook: ReadyBookId =
       rawBook && rawBook in BOOKS_BY_ID
         ? (rawBook as ReadyBookId)
@@ -298,8 +348,15 @@ export function parseDeepLinkFromSearch(search: string): ParsedDeepLink | null {
       tab: 'quiz',
       quizConfig: {
         token: Date.now(),
-        scopeKind: isExamPackId(rawPack) ? 'pack' : isAllDue ? 'due' : 'allWeak',
+        scopeKind: isExamPackId(rawPack)
+          ? 'books'
+          : isAllDue
+            ? 'due'
+            : isAllStarred
+              ? 'allStarred'
+              : 'allWeak',
         packId: isExamPackId(rawPack) ? rawPack : undefined,
+        selectedBooks: isExamPackId(rawPack) ? [...EXAM_PACKS_BY_ID[rawPack].bookIds] : undefined,
         mode: parseMode(),
         challenge: parseChallenge(),
         count: parseCount(),

@@ -2,9 +2,12 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  Check,
+  ChevronDown,
   Download,
   HelpCircle,
-  Layers,
+  Home,
+  Menu,
   Moon,
   Printer,
   RotateCcw,
@@ -20,7 +23,8 @@ import {
   X,
   Zap
 } from 'lucide-react';
-import { BOOKS_BY_ID, curriculumData, READY_BOOKS } from './data/books';
+import { allConcepts, BOOKS_BY_ID, curriculumData } from './data/books';
+import { EXAM_PACKS, EXAM_PACKS_BY_ID, ExamPackId, getPackConcepts } from './data/examPacks';
 import { ConceptItem, GsatPracticePreset, QuizAnswerBatchItem, ReadyBookId, TabId } from './types';
 import { useStudyProgress } from './hooks/useStudyProgress';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -39,7 +43,6 @@ import { BattleModal } from './components/BattleModal';
 import { ExportModal } from './components/ExportModal';
 import { GsatPracticeModal } from './components/GsatPracticeModal';
 import { PwaOfflineBanner, PwaUpdateToast } from './components/PwaStatusBar';
-import { ExamPackId } from './data/examPacks';
 import { ExportLaunchPreset } from './utils/exportBuilder';
 import {
   clearUrlSearchParams,
@@ -49,6 +52,12 @@ import {
 } from './utils/shareLink';
 
 const ACTIVE_BOOK_STORAGE_KEY = 'math_reaper_active_book_v1';
+
+const BOOK_GROUPS: Array<{ title: string; ids: ReadyBookId[] }> = [
+  { title: '高一必修', ids: ['math1', 'math2'] },
+  { title: '高二數 A／數 B', ids: ['math3a', 'math3b', 'math4a', 'math4b'] },
+  { title: '高三選修數甲／數乙', ids: ['math_jia_1', 'math_jia_2', 'math_yi_1', 'math_yi_2'] }
+];
 
 function loadSavedBookId(): ReadyBookId {
   try {
@@ -72,6 +81,7 @@ export const App: React.FC = () => {
     () => initialDeepLink?.bookId ?? loadSavedBookId()
   );
   const [activeTab, setActiveTab] = useState<TabId>(() => initialDeepLink?.tab ?? 'units');
+  const [quizStage, setQuizStage] = useState<'setup' | 'playing' | 'summary'>('setup');
   const [listUnitFilter, setListUnitFilter] = useState<number | 'all'>(
     () => initialDeepLink?.listUnitFilter ?? 'all'
   );
@@ -90,6 +100,8 @@ export const App: React.FC = () => {
     () => initialDeepLink?.quizConfig ?? null
   );
   const [sharePayload, setSharePayload] = useState<ShareModalPayload | null>(null);
+  const [showMenuModal, setShowMenuModal] = useState(false);
+  const [showBookPickerModal, setShowBookPickerModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -102,6 +114,7 @@ export const App: React.FC = () => {
   const [showBattleModal, setShowBattleModal] = useState<boolean>(() =>
     Boolean(initialDeepLink?.roomCode)
   );
+  const [battleInitialTab, setBattleInitialTab] = useState<'join' | 'create' | 'ranked'>('join');
   const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(
     () => initialDeepLink?.roomCode ?? null
   );
@@ -133,12 +146,21 @@ export const App: React.FC = () => {
   const globalBookStats = useGlobalBookStats();
   const pwa = usePwaStatus();
 
+  const overallMastered = useMemo(
+    () => allConcepts.filter((c) => getRecord(c.id).mastery === 'mastered').length,
+    [getRecord]
+  );
+  const overallPct = allConcepts.length
+    ? Math.round((overallMastered / allConcepts.length) * 100)
+    : 0;
+
   const handleQuizComplete = (items: QuizAnswerBatchItem[], sessionMaxCombo: number) => {
     recordSessionMaxCombo(sessionMaxCombo);
     void cloud.reportQuizCompletion(items, sessionMaxCombo);
   };
 
   const handleSelectBook = (nextBookId: ReadyBookId) => {
+    setShowBookPickerModal(false);
     if (nextBookId === activeBookId) return;
     clearUrlSearchParams();
     setActiveBookId(nextBookId);
@@ -158,7 +180,15 @@ export const App: React.FC = () => {
     if (tab !== 'list') {
       setFocusConceptId(null);
     }
+    if (tab !== 'quiz') {
+      setQuizStage('setup');
+    }
     setActiveTab(tab);
+  };
+
+  const handleOpenBattle = (tab: 'join' | 'create' | 'ranked' = 'join') => {
+    setBattleInitialTab(tab);
+    setShowBattleModal(true);
   };
 
   const handleOpenUnitList = (unitNumber: number | 'all') => {
@@ -222,16 +252,36 @@ export const App: React.FC = () => {
   };
 
   const handleStartPackQuiz = (target: ExamPackId | 'allWeak') => {
+    setShowBookPickerModal(false);
     clearUrlSearchParams();
     setQuizLaunchConfig(
       target === 'allWeak'
         ? { token: Date.now(), scopeKind: 'allWeak', autostart: false }
-        : { token: Date.now(), scopeKind: 'pack', packId: target, autostart: false }
+        : {
+            token: Date.now(),
+            scopeKind: 'books',
+            packId: target,
+            selectedBooks: [...EXAM_PACKS_BY_ID[target].bookIds],
+            autostart: false
+          }
     );
     setActiveTab('quiz');
   };
 
+  const handleStartMultiQuiz = () => {
+    setShowBookPickerModal(false);
+    clearUrlSearchParams();
+    setQuizLaunchConfig({
+      token: Date.now(),
+      scopeKind: 'books',
+      selectedBooks: [...EXAM_PACKS_BY_ID.gsat_a.bookIds],
+      autostart: false
+    });
+    setActiveTab('quiz');
+  };
+
   const handleStartPackFlashcard = (scope: string) => {
+    setShowBookPickerModal(false);
     clearUrlSearchParams();
     setFlashcardScope(scope);
     setActiveTab('flashcard');
@@ -313,6 +363,9 @@ export const App: React.FC = () => {
     e.target.value = '';
   };
 
+  const showSlimBookStrip =
+    (activeTab === 'list' || activeTab === 'flashcard') && quizStage === 'setup';
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -322,15 +375,14 @@ export const App: React.FC = () => {
           </div>
           <div>
             <h1>死神數學</h1>
-            <span className="brand-sub">
-              {activeBook.title} 全 {activeBook.units.length} 單元・{activeBook.concepts.length} 則觀念
-            </span>
+            <span className="brand-sub">108 課綱高中數學</span>
           </div>
         </div>
 
         <div className="header-actions">
           {cloud.isTeacher && (
             <button
+              type="button"
               className="icon-btn teacher-entry-btn"
               onClick={() => setShowTeacherModal(true)}
               title="教師後台：全班答對率統計與名冊歸班"
@@ -340,22 +392,16 @@ export const App: React.FC = () => {
             </button>
           )}
           <button
-            className="icon-btn battle-entry-btn"
-            onClick={() => setShowBattleModal(true)}
-            title="死神即時對戰（1v1 單挑・多人混戰・紅藍分隊・老師投影）"
-            aria-label="即時對戰"
-          >
-            <Zap size={17} />
-          </button>
-          <button
+            type="button"
             className="icon-btn leaderboard-entry-btn"
             onClick={() => setShowLeaderboardModal(true)}
-            title="班級／全站排行榜（週榜・最高連斬・總斬獲・精準勝率）"
+            title="班級／全站排行榜"
             aria-label="排行榜"
           >
             <Trophy size={17} />
           </button>
           <button
+            type="button"
             className={`icon-btn account-entry-btn ${cloud.user ? 'signed-in' : ''}`}
             onClick={() => setShowAccountModal(true)}
             title={
@@ -377,61 +423,40 @@ export const App: React.FC = () => {
             )}
           </button>
           <button
-            className="icon-btn export-entry-btn"
-            onClick={() => handleOpenExport()}
-            title="列印 A4 小考卷／匯出 Obsidian Markdown 複習單"
-            aria-label="列印小考卷與匯出 Markdown"
-          >
-            <Printer size={17} />
-          </button>
-          <button
+            type="button"
             className="icon-btn"
-            onClick={() => setShowHelpModal(true)}
-            title="使用說明與課堂派題指南"
-            aria-label="使用說明與課堂派題指南"
+            onClick={() => setShowMenuModal(true)}
+            title="更多工具與設定（主題、印卷、說明、備份）"
+            aria-label="更多工具與設定"
           >
-            <HelpCircle size={18} />
-          </button>
-          <button
-            className="icon-btn"
-            onClick={() => {
-              setBackupNotice(null);
-              setShowBackupModal(true);
-            }}
-            title="學習紀錄備份／還原"
-            aria-label="學習紀錄備份與還原"
-          >
-            <Save size={17} />
-          </button>
-          <button
-            className="icon-btn"
-            onClick={toggleTheme}
-            title={store.theme === 'dark' ? '切換亮色筆記模式' : '切換暗黑死神模式'}
-            aria-label="切換主題"
-          >
-            {store.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            <Menu size={18} />
           </button>
         </div>
       </header>
 
-      {/* 全域一鍵切換冊別列 */}
-      <div className="book-switcher-bar" role="tablist" aria-label="切換高中數學冊別">
-        {READY_BOOKS.map((book) => {
-          const isActive = book.id === activeBook.id;
-          return (
-            <button
-              key={book.id}
-              role="tab"
-              aria-selected={isActive}
-              className={`book-tab-btn ${isActive ? 'active' : ''}`}
-              onClick={() => handleSelectBook(book.id)}
-            >
-              <span className="book-tab-name">{book.shortTitle}</span>
-              <span className="book-tab-count">{book.concepts.length} 則</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 背誦清單／閃卡頁顯示單行精簡冊別切換條；首頁與測驗進行中完全隱藏 */}
+      {showSlimBookStrip && (
+        <div className="slim-book-strip">
+          <button
+            type="button"
+            className="slim-book-btn"
+            onClick={() => setShowBookPickerModal(true)}
+            aria-label="切換高中數學冊別"
+          >
+            <span className="sbb-left">
+              <BookOpen size={14} className="icon-red" />
+              <strong>{activeBook.shortTitle}</strong>
+              <span className="sbb-count">
+                {activeBook.units.length} 單元・{activeBook.concepts.length} 則
+              </span>
+            </span>
+            <span className="sbb-action">
+              <span>切換冊別</span>
+              <ChevronDown size={14} />
+            </span>
+          </button>
+        </div>
+      )}
 
       <PwaOfflineBanner isOffline={pwa.isOffline} />
 
@@ -442,6 +467,8 @@ export const App: React.FC = () => {
             curriculum={curriculumData}
             studyStore={store}
             pwa={pwa}
+            competitive={cloud.profile?.competitive}
+            isSignedIn={Boolean(cloud.user)}
             getRecord={getRecord}
             totalQuizAnswered={store.totalQuizAnswered}
             totalQuizCorrect={store.totalQuizCorrect}
@@ -451,12 +478,15 @@ export const App: React.FC = () => {
             onShareUnit={handleShareUnit}
             onSelectBook={handleSelectBook}
             onStartPackQuiz={handleStartPackQuiz}
+            onStartMultiQuiz={handleStartMultiQuiz}
             onStartPackFlashcard={handleStartPackFlashcard}
             onOpenExport={handleOpenExport}
             onStartDueQuiz={handleStartDueQuiz}
             onStartDueFlashcard={handleStartDueFlashcard}
             onOpenDueList={handleOpenDueList}
             onOpenGsatPractice={handleOpenGsatPractice}
+            onOpenBattle={handleOpenBattle}
+            onOpenBookPicker={() => setShowBookPickerModal(true)}
           />
         )}
 
@@ -494,7 +524,9 @@ export const App: React.FC = () => {
             getGlobalBookStats={globalBookStats.getBookStats}
             ensureGlobalBookStats={globalBookStats.ensureBooksLoaded}
             onShareQuiz={handleShareQuiz}
-            onOpenBattle={() => setShowBattleModal(true)}
+            onStageChange={setQuizStage}
+            onOpenBookPicker={() => setShowBookPickerModal(true)}
+            onOpenBattle={() => handleOpenBattle('join')}
             onOpenGsatPractice={handleOpenGsatPractice}
           />
         )}
@@ -512,6 +544,225 @@ export const App: React.FC = () => {
           />
         )}
       </main>
+
+      {/* 統一全 10 冊選擇與收割總覽彈窗 */}
+      {showBookPickerModal && (
+        <div className="modal-backdrop" onClick={() => setShowBookPickerModal(false)}>
+          <div
+            className="modal-sheet book-picker-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <h3>全 10 冊切換與收割總覽</h3>
+                <p className="modal-sub">
+                  共 {allConcepts.length} 則觀念・已斬獲 {overallMastered} 則（{overallPct}%）
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowBookPickerModal(false)}
+                aria-label="關閉冊別切換視窗"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body book-picker-body">
+              {/* 跨冊大考快捷抽考 */}
+              <div className="bp-section">
+                <div className="bp-section-head">
+                  <span>跨冊大考抽考</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={handleStartMultiQuiz}
+                  >
+                    自由多冊複選 →
+                  </button>
+                </div>
+                <div className="bp-packs-row">
+                  {EXAM_PACKS.map((pack) => {
+                    const list = getPackConcepts(pack.id);
+                    const done = list.filter((c) => getRecord(c.id).mastery === 'mastered').length;
+                    const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        className="bp-pack-btn"
+                        onClick={() => handleStartPackQuiz(pack.id)}
+                      >
+                        <div className="bp-pack-top">
+                          <strong>{pack.label}</strong>
+                          <span className="pct-badge">{pct}%</span>
+                        </div>
+                        <span>{pack.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 依年級分組之全 10 冊清單 */}
+              {BOOK_GROUPS.map((group) => (
+                <div key={group.title} className="bp-section">
+                  <div className="bp-section-head">
+                    <span>{group.title}</span>
+                  </div>
+                  <div className="book-dash-list">
+                    {group.ids.map((id) => {
+                      const book = BOOKS_BY_ID[id];
+                      const done = book.concepts.filter(
+                        (c) => getRecord(c.id).mastery === 'mastered'
+                      ).length;
+                      const pct = book.concepts.length
+                        ? Math.round((done / book.concepts.length) * 100)
+                        : 0;
+                      const isActive = book.id === activeBook.id;
+                      return (
+                        <button
+                          key={book.id}
+                          type="button"
+                          className={`book-dash-row ${isActive ? 'active' : ''}`}
+                          onClick={() => handleSelectBook(book.id)}
+                        >
+                          <span className="book-dash-name">
+                            {isActive && <Check size={13} className="icon-red" />}
+                            <span>{book.title}</span>
+                          </span>
+                          <span className="book-dash-bar">
+                            <span
+                              className="mini-progress-fill"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </span>
+                          <span className="book-dash-pct">
+                            {done}/{book.concepts.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 頂部「更多工具與設定」精簡選單彈窗 */}
+      {showMenuModal && (
+        <div className="modal-backdrop" onClick={() => setShowMenuModal(false)}>
+          <div className="modal-sheet menu-modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>工具與設定</h3>
+                <p className="modal-sub">外觀模式、考卷匯出、使用說明與離線備份</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowMenuModal(false)}
+                aria-label="關閉選單"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="menu-sheet-list">
+                <button
+                  type="button"
+                  className="menu-sheet-item"
+                  onClick={() => {
+                    toggleTheme();
+                    setShowMenuModal(false);
+                  }}
+                >
+                  <span className="msi-icon">
+                    {store.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                  </span>
+                  <div className="msi-text">
+                    <strong>
+                      {store.theme === 'dark' ? '切換亮色筆記模式' : '切換暗黑死神模式'}
+                    </strong>
+                    <span>目前為{store.theme === 'dark' ? '暗黑死神模式' : '亮色筆記模式'}</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="menu-sheet-item"
+                  onClick={() => {
+                    setShowMenuModal(false);
+                    handleOpenBattle('join');
+                  }}
+                >
+                  <span className="msi-icon accent">
+                    <Zap size={18} />
+                  </span>
+                  <div className="msi-text">
+                    <strong>即時對戰與排位賽大廳</strong>
+                    <span>1v1 單挑、多人混戰、紅藍分隊與 Elo 排位</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="menu-sheet-item"
+                  onClick={() => {
+                    setShowMenuModal(false);
+                    handleOpenExport();
+                  }}
+                >
+                  <span className="msi-icon">
+                    <Printer size={18} />
+                  </span>
+                  <div className="msi-text">
+                    <strong>列印小考卷／匯出 Markdown</strong>
+                    <span>A4 學生與教師卷列印、Obsidian 複習單</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="menu-sheet-item"
+                  onClick={() => {
+                    setShowMenuModal(false);
+                    setShowHelpModal(true);
+                  }}
+                >
+                  <span className="msi-icon">
+                    <HelpCircle size={18} />
+                  </span>
+                  <div className="msi-text">
+                    <strong>使用說明與課堂派題指南</strong>
+                    <span>學生刷題節奏、遮罩背誦與 QR Code 派題</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="menu-sheet-item"
+                  onClick={() => {
+                    setShowMenuModal(false);
+                    setBackupNotice(null);
+                    setShowBackupModal(true);
+                  }}
+                >
+                  <span className="msi-icon">
+                    <Save size={18} />
+                  </span>
+                  <div className="msi-text">
+                    <strong>學習紀錄備份與離線 App 安裝</strong>
+                    <span>匯出／還原 JSON 備份檔、安裝主畫面 PWA</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ShareModal payload={sharePayload} onClose={() => setSharePayload(null)} />
       <ExportModal
@@ -553,6 +804,7 @@ export const App: React.FC = () => {
         }}
         cloud={cloud}
         activeBookId={activeBookId}
+        initialTab={battleInitialTab}
         initialRoomCode={pendingRoomCode}
         onClearInitialRoomCode={() => {
           setPendingRoomCode(null);
@@ -581,7 +833,7 @@ export const App: React.FC = () => {
               customTitle
             });
           }}
-          onOpenBattle={() => setShowBattleModal(true)}
+          onOpenBattle={() => handleOpenBattle('create')}
         />
       )}
 
@@ -593,7 +845,11 @@ export const App: React.FC = () => {
                 <h3>學習紀錄備份與管理</h3>
                 <p className="modal-sub">進度與個人筆記儲存在本機瀏覽器，可隨時匯出備份</p>
               </div>
-              <button className="icon-btn" onClick={() => setShowBackupModal(false)}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowBackupModal(false)}
+              >
                 <X size={20} />
               </button>
             </div>
@@ -619,7 +875,9 @@ export const App: React.FC = () => {
                         onClick={async () => {
                           const outcome = await pwa.promptInstall();
                           if (outcome === 'accepted') {
-                            setBackupNotice('已送出安裝請求，稍候片刻即可從主畫面開啟《死神數學》！');
+                            setBackupNotice(
+                              '已送出安裝請求，稍候片刻即可從主畫面開啟《死神數學》！'
+                            );
                           }
                         }}
                       >
@@ -629,20 +887,27 @@ export const App: React.FC = () => {
                     </>
                   ) : pwa.isIosSafari ? (
                     <p className="pwa-install-desc">
-                      iPhone／iPad 請點 Safari 底部「<strong>分享（方框向上箭頭）</strong>」→ 選擇「<strong>加入主畫面</strong>」，即可建立專屬圖示並離線刷題。
+                      iPhone／iPad 請點 Safari 底部「<strong>分享（方框向上箭頭）</strong>」→
+                      選擇「<strong>加入主畫面</strong>」，即可建立專屬圖示並離線刷題。
                     </p>
                   ) : (
                     <p className="pwa-install-desc">
-                      本機離線快取已啟用。可使用瀏覽器網址列或選單的「<strong>安裝應用程式 / 加入主畫面</strong>」建立桌面圖示。
+                      本機離線快取已啟用。可使用瀏覽器網址列或選單的「
+                      <strong>安裝應用程式 / 加入主畫面</strong>」建立桌面圖示。
                     </p>
                   )}
                 </div>
 
-                <button className="primary-btn full-width" onClick={handleDownloadBackup}>
+                <button
+                  type="button"
+                  className="primary-btn full-width"
+                  onClick={handleDownloadBackup}
+                >
                   <Download size={16} />
                   <span>匯出學習紀錄（下載 .json 備份檔）</span>
                 </button>
                 <button
+                  type="button"
                   className="secondary-btn full-width"
                   onClick={() => fileInputRef.current?.click()}
                 >
@@ -656,7 +921,7 @@ export const App: React.FC = () => {
                   style={{ display: 'none' }}
                   onChange={handleImportFile}
                 />
-                <button className="ghost-btn danger-ghost" onClick={handleReset}>
+                <button type="button" className="ghost-btn danger-ghost" onClick={handleReset}>
                   <RotateCcw size={15} />
                   <span>清除全部學習進度與筆記</span>
                 </button>
@@ -671,13 +936,15 @@ export const App: React.FC = () => {
 
       <nav className="bottom-nav" aria-label="主導覽列">
         <button
+          type="button"
           className={`nav-item ${activeTab === 'units' ? 'active' : ''}`}
           onClick={() => handleSwitchTab('units')}
         >
-          <Layers size={20} />
-          <span>單元庫</span>
+          <Home size={20} />
+          <span>首頁</span>
         </button>
         <button
+          type="button"
           className={`nav-item ${activeTab === 'list' ? 'active' : ''}`}
           onClick={() => handleSwitchTab('list')}
         >
@@ -685,6 +952,7 @@ export const App: React.FC = () => {
           <span>背誦清單</span>
         </button>
         <button
+          type="button"
           className={`nav-item ${activeTab === 'quiz' ? 'active' : ''}`}
           onClick={() => handleSwitchTab('quiz')}
         >
@@ -692,6 +960,7 @@ export const App: React.FC = () => {
           <span>死神測驗</span>
         </button>
         <button
+          type="button"
           className={`nav-item ${activeTab === 'flashcard' ? 'active' : ''}`}
           onClick={() => handleSwitchTab('flashcard')}
         >

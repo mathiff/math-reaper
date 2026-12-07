@@ -12,7 +12,7 @@ import {
   X
 } from 'lucide-react';
 import { BOOKS_BY_ID } from '../data/books';
-import { EXAM_PACKS_BY_ID } from '../data/examPacks';
+import { EXAM_PACKS_BY_ID, formatSelectedBooksLabel } from '../data/examPacks';
 import {
   buildConceptShareUrl,
   buildQuizShareUrl,
@@ -99,19 +99,27 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
           ? '★ 星號收藏'
           : payload.scopeKind === 'allWeak'
             ? '跨冊總錯題本'
-            : payload.scopeKind === 'due'
-              ? '今日待斬（SRS 遺忘曲線）'
-              : payload.scopeKind === 'bookDue'
-                ? '本冊今日待斬'
-                : payload.scopeKind === 'pack' && payload.packId
-                  ? EXAM_PACKS_BY_ID[payload.packId].desc
-                  : formatUnitNumbersCompact(payload.selectedUnits, book.units.length);
+            : payload.scopeKind === 'allStarred'
+              ? '全 10 冊星號收藏'
+              : payload.scopeKind === 'due'
+                ? '今日待斬（SRS 遺忘曲線）'
+                : payload.scopeKind === 'bookDue'
+                  ? '本冊今日待斬'
+                  : payload.scopeKind === 'books' && payload.selectedBooks?.length
+                    ? `${payload.selectedBooks.length} 冊聯集抽考`
+                    : payload.scopeKind === 'pack' && payload.packId
+                      ? EXAM_PACKS_BY_ID[payload.packId].desc
+                      : formatUnitNumbersCompact(payload.selectedUnits, book.units.length);
     const headText =
-      payload.scopeKind === 'pack' && payload.packId
-        ? EXAM_PACKS_BY_ID[payload.packId].label
-        : payload.scopeKind === 'allWeak' || payload.scopeKind === 'due'
-          ? '全 10 冊'
-          : book.title;
+      payload.scopeKind === 'books' && payload.selectedBooks?.length
+        ? formatSelectedBooksLabel(payload.selectedBooks)
+        : payload.scopeKind === 'pack' && payload.packId
+          ? EXAM_PACKS_BY_ID[payload.packId].label
+          : payload.scopeKind === 'allWeak' ||
+              payload.scopeKind === 'allStarred' ||
+              payload.scopeKind === 'due'
+            ? '全 10 冊'
+            : book.title;
     const countText = payload.questionCount >= 999 ? '全部題目' : `${payload.questionCount} 題`;
     const challengeTag =
       payload.challenge && payload.challenge !== 'normal'
@@ -122,6 +130,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
       scopeKind: payload.scopeKind,
       selectedUnits: payload.selectedUnits,
       packId: payload.packId,
+      selectedBooks: payload.selectedBooks,
       mode: payload.mode,
       challenge: payload.challenge,
       questionCount: payload.questionCount,
