@@ -1089,7 +1089,8 @@ textarea {
 }
 
 .fc-big-formula .math-display,
-.quiz-formula-hint .math-display {
+.quiz-formula-hint .math-display,
+.bq-formula-hint .math-display {
   display: block;
   width: max-content;
   min-width: 100%;
@@ -1098,7 +1099,8 @@ textarea {
 }
 
 .fc-big-formula .katex-display,
-.quiz-formula-hint .katex-display {
+.quiz-formula-hint .katex-display,
+.bq-formula-hint .katex-display {
   margin: 0.15em 0;
 }
 
@@ -5150,10 +5152,11 @@ textarea {
 }
 
 .bq-formula-hint {
-  padding: 10px;
+  padding: 10px 8px;
   border-radius: 10px;
   background: var(--bg-subtle);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .battle-options-list {
