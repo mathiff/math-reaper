@@ -22,19 +22,20 @@ function renderKatexHtml(expr: string, displayMode: boolean): string {
   }
 }
 
-/** 渲染純文字中的 \textbf{...} 與 \underline{...} 強調標記（支援一層嵌套） */
+/** 渲染純文字中的 \textbf{...}、\underline{...}、\fillin{...}、\quad 與 \% 標記 */
 function renderPlainInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const normalized = text.replace(/\\quad\b\s*/g, '\u3000').replace(/\\%/g, '%');
   const nodes: React.ReactNode[] = [];
-  const regex = /\\(textbf|underline)\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+  const regex = /\\(textbf|underline|fillin)\{((?:[^{}]|\{[^{}]*\})*)\}/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let partIdx = 0;
 
-  while ((match = regex.exec(text)) !== null) {
+  while ((match = regex.exec(normalized)) !== null) {
     if (match.index > lastIndex) {
       nodes.push(
         <React.Fragment key={`${keyPrefix}-t-${partIdx++}`}>
-          {text.slice(lastIndex, match.index)}
+          {normalized.slice(lastIndex, match.index)}
         </React.Fragment>
       );
     }
@@ -43,6 +44,12 @@ function renderPlainInline(text: string, keyPrefix: string): React.ReactNode[] {
     const innerNodes = renderPlainInline(inner, `${keyPrefix}-n-${partIdx}`);
     if (cmd === 'textbf') {
       nodes.push(<strong key={`${keyPrefix}-b-${partIdx++}`}>{innerNodes}</strong>);
+    } else if (cmd === 'fillin') {
+      nodes.push(
+        <span key={`${keyPrefix}-f-${partIdx++}`} className="gsat-fillin-box">
+          {innerNodes}
+        </span>
+      );
     } else {
       nodes.push(
         <u key={`${keyPrefix}-u-${partIdx++}`} className="gsat-underline">
@@ -53,9 +60,11 @@ function renderPlainInline(text: string, keyPrefix: string): React.ReactNode[] {
     lastIndex = regex.lastIndex;
   }
 
-  if (lastIndex < text.length) {
+  if (lastIndex < normalized.length) {
     nodes.push(
-      <React.Fragment key={`${keyPrefix}-tail-${partIdx}`}>{text.slice(lastIndex)}</React.Fragment>
+      <React.Fragment key={`${keyPrefix}-tail-${partIdx}`}>
+        {normalized.slice(lastIndex)}
+      </React.Fragment>
     );
   }
   return nodes;
@@ -64,20 +73,30 @@ function renderPlainInline(text: string, keyPrefix: string): React.ReactNode[] {
 interface GsatMathTextProps {
   text: string;
   className?: string;
+  /** 用於選項內嵌圖形時套用較精巧的白底外框與寬度上限 */
+  compactFigure?: boolean;
 }
 
 /**
  * 渲染歷屆學測真題文本：
- * 支援 $...$、$$...$$、\[...\]（含 \begin{array} 表格）、\myvec、\fillin、\textbf、\underline 與換段
+ * 支援 $...$、$$...$$、\[...\]（含 \begin{array} 表格）、\myvec、\fillin、\textbf、\underline、[[FIG:src|w]] 與換段
  */
-export const GsatMathText: React.FC<GsatMathTextProps> = ({ text, className = '' }) => {
+export const GsatMathText: React.FC<GsatMathTextProps> = ({
+  text,
+  className = '',
+  compactFigure = false
+}) => {
   const paragraphs = React.useMemo(() => {
     return text.split(/\n{2,}/).filter((p) => p.trim().length > 0);
   }, [text]);
 
   const renderSegmentList = (para: string, pIdx: number) => {
-    const tokens: Array<{ type: 'text' | 'inline' | 'display'; value: string }> = [];
-    const regex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$(?:\\.|[^$\\])+\$)/g;
+    const tokens: Array<
+      | { type: 'text' | 'inline' | 'display'; value: string }
+      | { type: 'fig'; src: string; width?: number }
+    > = [];
+    const regex =
+      /(\[\[FIG:([^\]]+)\]\]|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$(?:\\.|[^$\\])+\$)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
 
@@ -86,7 +105,18 @@ export const GsatMathText: React.FC<GsatMathTextProps> = ({ text, className = ''
         tokens.push({ type: 'text', value: para.slice(lastIndex, match.index) });
       }
       const raw = match[0];
-      if ((raw.startsWith('$$') && raw.endsWith('$$')) || (raw.startsWith('\\[') && raw.endsWith('\\]'))) {
+      if (match[2]) {
+        const [src, wStr] = match[2].split('|');
+        const width = wStr ? Number(wStr) : undefined;
+        tokens.push({
+          type: 'fig',
+          src: src.trim(),
+          width: Number.isFinite(width) ? width : undefined
+        });
+      } else if (
+        (raw.startsWith('$$') && raw.endsWith('$$')) ||
+        (raw.startsWith('\\[') && raw.endsWith('\\]'))
+      ) {
         tokens.push({ type: 'display', value: raw.slice(2, -2) });
       } else {
         tokens.push({ type: 'inline', value: raw.slice(1, -1) });
@@ -99,6 +129,18 @@ export const GsatMathText: React.FC<GsatMathTextProps> = ({ text, className = ''
     }
 
     return tokens.map((tok, idx) => {
+      if (tok.type === 'fig') {
+        return (
+          <GsatFigure
+            key={`${pIdx}-fig-${idx}`}
+            src={tok.src}
+            width={tok.width}
+            alt="試題附圖"
+            compact={compactFigure}
+          />
+        );
+      }
+
       if (tok.type === 'text') {
         const lines = tok.value.split('\n');
         return (
@@ -135,9 +177,9 @@ export const GsatMathText: React.FC<GsatMathTextProps> = ({ text, className = ''
   return (
     <div className={`math-text gsat-math-text gsat-paragraphs ${className}`}>
       {paragraphs.map((para, pIdx) => (
-        <p key={pIdx} className="gsat-para">
+        <div key={pIdx} className="gsat-para">
           {renderSegmentList(para, pIdx)}
-        </p>
+        </div>
       ))}
     </div>
   );
@@ -147,13 +189,20 @@ interface GsatFigureProps {
   src: string;
   width?: number;
   alt: string;
+  compact?: boolean;
 }
 
 /** 顯示純淨 TikZ 重繪 SVG（白底高對比框，確保暗黑與亮色主題皆清晰可辨） */
-export const GsatFigure: React.FC<GsatFigureProps> = ({ src, width, alt }) => {
-  const maxWidth = width ? Math.min(440, Math.max(180, Math.round(width * 1.18))) : 300;
+export const GsatFigure: React.FC<GsatFigureProps> = ({ src, width, alt, compact = false }) => {
+  const maxWidth = compact
+    ? width
+      ? Math.min(240, Math.max(96, Math.round(width * 1.12)))
+      : 180
+    : width
+      ? Math.min(440, Math.max(180, Math.round(width * 1.18)))
+      : 300;
   return (
-    <div className="gsat-fig-wrap">
+    <div className={`gsat-fig-wrap${compact ? ' compact' : ''}`}>
       <img
         src={`./${src}`}
         alt={alt}

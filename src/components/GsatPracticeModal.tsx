@@ -45,9 +45,19 @@ interface GradeResult {
 const OPTION_CIRCLES = ['(1)', '(2)', '(3)', '(4)', '(5)'];
 
 function normalizeFillinChar(raw: string): string {
-  const s = raw.trim().replace(/－/g, '-').replace(/＋/g, '+');
+  const s = raw.trim().replace(/[－−]/g, '-').replace(/＋/g, '+');
   if (s === '±' || s === '+-' || s === '-+') return '±';
   return s.slice(-1);
+}
+
+function getFillinRowLabels(question: GsatQuestion | null): string[] {
+  if (!question) return [];
+  if (question.rows && question.rows.length > 0) return question.rows;
+  const count = question.ans
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0).length;
+  return Array.from({ length: count }, (_, i) => String(i + 1));
 }
 
 function classifyQuestionKind(type: string): 'single' | 'multi' | 'fillin' | 'nonchoice' {
@@ -190,9 +200,11 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
   useEffect(() => {
     setSingleChoice(null);
     setMultiChoices([]);
-    setFillinInputs(
-      currentQuestion?.rows ? new Array(currentQuestion.rows.length).fill('') : []
-    );
+    const fillinCount =
+      currentQuestion && classifyQuestionKind(currentQuestion.type) === 'fillin'
+        ? getFillinRowLabels(currentQuestion).length
+        : 0;
+    setFillinInputs(fillinCount > 0 ? new Array(fillinCount).fill('') : []);
     setGradeResult(null);
     setShowAllRelatedConcepts(false);
   }, [currentQuestion?.id]);
@@ -289,10 +301,10 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
     if (!currentQuestion || gradeResult) return;
     const expected = currentQuestion.ans
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => normalizeFillinChar(s))
       .filter((s) => s.length > 0);
-    const userVals = fillinInputs.map((s) => s.trim());
-    if (userVals.some((v) => v === '')) return;
+    const userVals = fillinInputs.map((s) => normalizeFillinChar(s));
+    if (userVals.length !== expected.length || userVals.some((v) => v === '')) return;
 
     const ok =
       expected.length === userVals.length &&
@@ -305,7 +317,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
     } else {
       playWrongFeedback();
       recordGsatAttempt(currentQuestion.id, 'wrong');
-      const ansFormatted = (currentQuestion.rows ?? expected.map((_, i) => String(i + 1)))
+      const ansFormatted = getFillinRowLabels(currentQuestion)
         .map((r, i) => `[${r}] ${expected[i] ?? ''}`)
         .join('　');
       setGradeResult({
@@ -344,6 +356,13 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
     ? relatedConcepts
     : relatedConcepts.slice(0, 6);
 
+  const yearSpanLabel =
+    bank && bank.years.length > 0
+      ? `${bank.years[bank.years.length - 1]}–${bank.years[0]} 年`
+      : '83–115 年';
+  const totalCountLabel = bank?.totalQuestions ?? 800;
+  const fillinRowLabels = getFillinRowLabels(currentQuestion);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet gsat-modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -351,7 +370,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
           <div className="share-modal-head-title">
             <div className="share-title-row">
               <FileCheck2 size={19} className="icon-indigo" />
-              <h3>歷屆學測真題實戰室（100–115 年）</h3>
+              <h3>歷屆學測真題實戰室（{yearSpanLabel}）</h3>
             </div>
             <p className="modal-sub">
               純淨大考中心官方試題與 TikZ 重繪圖・已斬獲 {stats.correct} 題・曾錯 {stats.wrong} 題
@@ -377,7 +396,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                 <option value="all">全部考科</option>
                 <option value="數A">數A（111–115）</option>
                 <option value="數B">數B（111–115）</option>
-                <option value="數學">學測數學（100–110）</option>
+                <option value="數學">學測數學（83–110・含補考）</option>
               </select>
 
               <select
@@ -460,13 +479,13 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                   setCurrentIdx(0);
                 }}
               >
-                顯示全 420 題
+                顯示全 {totalCountLabel} 題
               </button>
             </div>
           )}
 
           {loading ? (
-            <div className="empty-state">正在動態載入歷屆學測真題（420 題）...</div>
+            <div className="empty-state">正在動態載入歷屆學測真題（83–115 年・800 題）...</div>
           ) : error ? (
             <div className="empty-state">
               <p>{error}</p>
@@ -508,7 +527,8 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                   >
                     <div className="gsat-browse-left">
                       <span className={`gsat-subj-tag subj-${q.subj}`}>
-                        {q.year} {q.subj}・#{q.q}
+                        {q.year}
+                        {q.makeup ? '補' : ''} {q.subj}・#{q.q}
                       </span>
                       <span className="gsat-type-tag">{q.type}</span>
                       <span className="gsat-browse-kw">{q.kw || q.cat}</span>
@@ -576,7 +596,9 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                 <article className="gsat-question-card">
                   <div className="gsat-preview-meta">
                     <span className={`gsat-subj-tag subj-${currentQuestion.subj}`}>
-                      {currentQuestion.year} 學測 {currentQuestion.subj}・第 {currentQuestion.q} 題
+                      {currentQuestion.year}
+                      {currentQuestion.makeup ? ' 補考' : ''} 學測 {currentQuestion.subj}・第{' '}
+                      {currentQuestion.q} 題
                     </span>
                     <span className="gsat-type-tag">
                       {currentQuestion.type}
@@ -647,7 +669,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                           >
                             <span className="gsat-opt-num">{OPTION_CIRCLES[idx] ?? `(${numStr})`}</span>
                             <span className="gsat-opt-content">
-                              <GsatMathText text={opt} />
+                              <GsatMathText text={opt} compactFigure />
                             </span>
                           </button>
                         );
@@ -685,7 +707,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                                 {OPTION_CIRCLES[idx] ?? `(${numStr})`}
                               </span>
                               <span className="gsat-opt-content">
-                                <GsatMathText text={opt} />
+                                <GsatMathText text={opt} compactFigure />
                               </span>
                             </button>
                           );
@@ -711,52 +733,54 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                         選填題：請依題幹編號每格填入 1 個字元（數字 0–9、負號 - 或 ±）
                       </div>
                       <div className="gsat-fillin-grid">
-                        {(currentQuestion.rows ?? currentQuestion.ans.split(',').map((_, i) => String(i + 1))).map(
-                          (rowLabel, idx) => {
-                            const expectedParts = currentQuestion.ans
-                              .split(',')
-                              .map((s) => s.trim());
-                            const val = fillinInputs[idx] ?? '';
-                            const cellState = gradeResult
-                              ? val === expectedParts[idx]
-                                ? 'correct'
-                                : 'wrong'
-                              : '';
-                            return (
-                              <label key={rowLabel} className={`gsat-fillin-cell ${cellState}`}>
-                                <span className="gsat-fillin-label">{rowLabel}</span>
-                                <input
-                                  ref={(el) => {
-                                    fillinRefs.current[idx] = el;
-                                  }}
-                                  type="text"
-                                  inputMode="text"
-                                  maxLength={2}
-                                  disabled={Boolean(gradeResult)}
-                                  value={val}
-                                  onChange={(e) => {
-                                    const ch = normalizeFillinChar(e.target.value);
-                                    setFillinInputs((prev) => {
-                                      const next = [...prev];
-                                      next[idx] = ch;
-                                      return next;
-                                    });
-                                    if (ch && idx + 1 < (currentQuestion.rows?.length ?? 0)) {
-                                      fillinRefs.current[idx + 1]?.focus();
-                                    }
-                                  }}
-                                  placeholder="?"
-                                />
-                              </label>
-                            );
-                          }
-                        )}
+                        {fillinRowLabels.map((rowLabel, idx) => {
+                          const expectedParts = currentQuestion.ans
+                            .split(',')
+                            .map((s) => normalizeFillinChar(s));
+                          const val = fillinInputs[idx] ?? '';
+                          const cellState = gradeResult
+                            ? normalizeFillinChar(val) === expectedParts[idx]
+                              ? 'correct'
+                              : 'wrong'
+                            : '';
+                          return (
+                            <label key={rowLabel} className={`gsat-fillin-cell ${cellState}`}>
+                              <span className="gsat-fillin-label">{rowLabel}</span>
+                              <input
+                                ref={(el) => {
+                                  fillinRefs.current[idx] = el;
+                                }}
+                                type="text"
+                                inputMode="text"
+                                maxLength={2}
+                                disabled={Boolean(gradeResult)}
+                                value={val}
+                                onChange={(e) => {
+                                  const ch = normalizeFillinChar(e.target.value);
+                                  setFillinInputs((prev) => {
+                                    const next = [...prev];
+                                    next[idx] = ch;
+                                    return next;
+                                  });
+                                  if (ch && idx + 1 < fillinRowLabels.length) {
+                                    fillinRefs.current[idx + 1]?.focus();
+                                  }
+                                }}
+                                placeholder="?"
+                              />
+                            </label>
+                          );
+                        })}
                       </div>
                       {!gradeResult && (
                         <button
                           type="button"
                           className="primary-btn full-width"
-                          disabled={fillinInputs.some((v) => !v.trim())}
+                          disabled={
+                            fillinRowLabels.length === 0 ||
+                            fillinInputs.length < fillinRowLabels.length ||
+                            fillinInputs.some((v) => !v.trim())
+                          }
                           onClick={handleSubmitFillin}
                         >
                           送出選填答案

@@ -6932,6 +6932,21 @@ textarea {
   text-underline-offset: 3px;
 }
 
+.gsat-fillin-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55em;
+  padding: 0 4px;
+  margin: 0 2px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1.35;
+  vertical-align: 0.05em;
+}
+
 .gsat-paragraphs {
   display: flex;
   flex-direction: column;
@@ -6958,6 +6973,14 @@ textarea {
   display: flex;
   justify-content: center;
   overflow-x: auto;
+}
+
+.gsat-fig-wrap.compact {
+  margin: 4px 0 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .gsat-fig-img {

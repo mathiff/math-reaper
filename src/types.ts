@@ -427,6 +427,8 @@ export interface GsatQuestion {
   id: string;
   subj: GsatSubject;
   year: number;
+  /** 是否為補考卷（如 91／92 學年度補考） */
+  makeup?: boolean;
   q: string;
   type: string;
   pts: number | null;

@@ -38,7 +38,7 @@ export default defineConfig({
             options: {
               cacheName: 'math-reaper-gsat-figs',
               expiration: {
-                maxEntries: 120,
+                maxEntries: 250,
                 maxAgeSeconds: 60 * 60 * 24 * 90
               }
             }

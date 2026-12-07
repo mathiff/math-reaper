@@ -310,7 +310,7 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
               <ChevronRight size={16} className="muted-icon" />
             </div>
             <strong>歷屆學測真題</strong>
-            <span className="hfc-sub">100–115 年・420 題</span>
+            <span className="hfc-sub">83–115 年・800 題</span>
           </button>
         </div>
 

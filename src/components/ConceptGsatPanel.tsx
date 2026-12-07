@@ -48,7 +48,9 @@ export const ConceptGsatPanel: React.FC<ConceptGsatPanelProps> = ({
   }
 
   const recentLabels = Array.from(
-    new Set(matchedQuestions.slice(0, 6).map((q) => `${q.year} ${q.subj}`))
+    new Set(
+      matchedQuestions.slice(0, 6).map((q) => `${q.year}${q.makeup ? '補' : ''} ${q.subj}`)
+    )
   ).slice(0, 3);
   const visibleList = showAll ? matchedQuestions : matchedQuestions.slice(0, 3);
 
@@ -110,7 +112,8 @@ export const ConceptGsatPanel: React.FC<ConceptGsatPanelProps> = ({
               <div key={q.id} className="gsat-preview-card">
                 <div className="gsat-preview-meta">
                   <span className={`gsat-subj-tag subj-${q.subj}`}>
-                    {q.year} {q.subj}・第 {q.q} 題
+                    {q.year}
+                    {q.makeup ? ' 補考' : ''} {q.subj}・第 {q.q} 題
                   </span>
                   <span className="gsat-type-tag">{q.type}</span>
                   {typeof q.P === 'number' && (
@@ -152,7 +155,7 @@ export const ConceptGsatPanel: React.FC<ConceptGsatPanelProps> = ({
                     {q.opts.map((opt, idx) => (
                       <div key={idx} className="gsat-preview-opt">
                         <span className="gsat-opt-num">{OPTION_CIRCLES[idx] ?? `(${idx + 1})`}</span>
-                        <GsatMathText text={opt} />
+                        <GsatMathText text={opt} compactFigure />
                       </div>
                     ))}
                   </div>
@@ -188,10 +191,12 @@ export const ConceptGsatPanel: React.FC<ConceptGsatPanelProps> = ({
                       <strong>官方答案：</strong>
                       <span className="gsat-ans-val">{formatAnsDisplay(q)}</span>
                     </div>
-                    {typeof q.Ph === 'number' && typeof q.Pl === 'number' && (
+                    {typeof q.P === 'number' && (
                       <div className="gsat-ans-sub">
-                        大考中心統計：全體 {q.P ?? '--'}%｜高分組 {q.Ph}%｜低分組 {q.Pl}%｜鑑別度{' '}
-                        {q.D ?? '--'}
+                        大考中心統計：全體 {q.P}%
+                        {typeof q.Ph === 'number' ? `｜高分組 ${q.Ph}%` : ''}
+                        {typeof q.Pl === 'number' ? `｜低分組 ${q.Pl}%` : ''}
+                        {typeof q.D === 'number' ? `｜鑑別度 ${q.D}` : ''}
                       </div>
                     )}
                   </div>
