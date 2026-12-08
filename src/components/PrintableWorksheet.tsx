@@ -312,7 +312,7 @@ const SingleWorksheetPaper: React.FC<SinglePaperProps> = ({
 
       <footer className="ws-footer">
         <span>數練・速練 MathSprint｜先熟練觀念，再速練解題・108 課綱原創高中數學觀念題庫</span>
-        <span>https://mathiff.github.io/math-reaper/</span>
+        <span>https://mathiff.github.io/math-sprint/</span>
       </footer>
     </section>
   );

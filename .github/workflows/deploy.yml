@@ -1,4 +1,4 @@
-name: Deploy Math Reaper to GitHub Pages
+name: Deploy MathSprint to GitHub Pages
 
 on:
   push:

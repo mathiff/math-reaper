@@ -80,7 +80,7 @@ const VALID_TABS = new Set<TabId>(['units', 'list', 'quiz', 'flashcard']);
 
 function getBaseUrl(): string {
   if (typeof window === 'undefined') {
-    return 'https://mathiff.github.io/math-reaper/';
+    return 'https://mathiff.github.io/math-sprint/';
   }
   return `${window.location.origin}${window.location.pathname}`;
 }
