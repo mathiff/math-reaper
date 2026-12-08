@@ -12,7 +12,6 @@ import {
   Printer,
   RotateCcw,
   Save,
-  Skull,
   Smartphone,
   Sparkles,
   Sun,
@@ -348,7 +347,7 @@ export const App: React.FC = () => {
     const a = document.createElement('a');
     const stamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `math-reaper-backup-${stamp}.json`;
+    a.download = `mathsprint-backup-${stamp}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setBackupNotice('已下載學習進度備份檔（JSON）。');
@@ -371,11 +370,14 @@ export const App: React.FC = () => {
       <header className="app-header">
         <div className="brand" onClick={() => handleSwitchTab('units')}>
           <div className="brand-icon">
-            <Skull size={19} />
+            <Zap size={19} />
           </div>
-          <div>
-            <h1>死神數學</h1>
-            <span className="brand-sub">108 課綱高中數學</span>
+          <div className="brand-text">
+            <h1 className="brand-wordmark">
+              <span className="bw-primary">數練</span>
+              <span className="bw-accent">速練</span>
+            </h1>
+            <span className="brand-sub">MATHSPRINT · 108 課綱高中數學</span>
           </div>
         </div>
 
@@ -413,7 +415,7 @@ export const App: React.FC = () => {
           >
             {cloud.user ? (
               <span className="header-avatar-emoji">
-                {cloud.profile?.avatarEmoji ?? '💀'}
+                {cloud.profile?.avatarEmoji ?? '⚡'}
               </span>
             ) : (
               <UserCircle2 size={18} />
@@ -554,9 +556,9 @@ export const App: React.FC = () => {
           >
             <div className="modal-header">
               <div>
-                <h3>全 10 冊切換與收割總覽</h3>
+                <h3>全 10 冊切換與精熟總覽</h3>
                 <p className="modal-sub">
-                  共 {allConcepts.length} 則觀念・已斬獲 {overallMastered} 則（{overallPct}%）
+                  共 {allConcepts.length} 則觀念・已精熟 {overallMastered} 則（{overallPct}%）
                 </p>
               </div>
               <button
@@ -684,9 +686,9 @@ export const App: React.FC = () => {
                   </span>
                   <div className="msi-text">
                     <strong>
-                      {store.theme === 'dark' ? '切換亮色筆記模式' : '切換暗黑死神模式'}
+                      {store.theme === 'dark' ? '切換亮色筆記模式' : '切換深色專注模式'}
                     </strong>
-                    <span>目前為{store.theme === 'dark' ? '暗黑死神模式' : '亮色筆記模式'}</span>
+                    <span>目前為{store.theme === 'dark' ? '深色專注模式' : '亮色筆記模式'}</span>
                   </div>
                 </button>
 
@@ -876,13 +878,13 @@ export const App: React.FC = () => {
                           const outcome = await pwa.promptInstall();
                           if (outcome === 'accepted') {
                             setBackupNotice(
-                              '已送出安裝請求，稍候片刻即可從主畫面開啟《死神數學》！'
+                              '已送出安裝請求，稍候片刻即可從主畫面開啟《數練速練》！'
                             );
                           }
                         }}
                       >
                         <Smartphone size={15} />
-                        <span>一鍵安裝《死神數學》到主畫面</span>
+                        <span>一鍵安裝《數練速練》到主畫面</span>
                       </button>
                     </>
                   ) : pwa.isIosSafari ? (
@@ -957,7 +959,7 @@ export const App: React.FC = () => {
           onClick={() => handleSwitchTab('quiz')}
         >
           <Swords size={20} />
-          <span>死神測驗</span>
+          <span>速練測驗</span>
         </button>
         <button
           type="button"

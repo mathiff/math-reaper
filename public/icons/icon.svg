@@ -1,17 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#141926" />
-      <stop offset="100%" stop-color="#090c12" />
+      <stop offset="0%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#090d16" />
     </linearGradient>
-    <linearGradient id="crimsonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fb7185" />
-      <stop offset="48%" stop-color="#f43f5e" />
-      <stop offset="100%" stop-color="#9f1239" />
+    <linearGradient id="sprintGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#1d4ed8" />
     </linearGradient>
-    <linearGradient id="bladeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+    <linearGradient id="sigmaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="100%" stop-color="#fda4af" />
+      <stop offset="100%" stop-color="#bae6fd" />
     </linearGradient>
     <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
       <feGaussianBlur stdDeviation="10" result="blur" />
@@ -22,28 +26,28 @@
     </filter>
   </defs>
 
-  <!-- 圓角深墨底 -->
+  <!-- 圓角深藍墨底 -->
   <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
-  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#273145" stroke-width="4" />
+  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#1e2d45" stroke-width="4" />
 
-  <!-- 緋紅幾何光環 -->
-  <circle cx="256" cy="256" r="184" fill="none" stroke="url(#crimsonGrad)" stroke-width="14" opacity="0.26" />
-  <path d="M 102 184 A 170 170 0 0 1 392 146" fill="none" stroke="url(#crimsonGrad)" stroke-width="14" stroke-linecap="round" filter="url(#glow)" />
+  <!-- 疾風電光藍速度光環 -->
+  <circle cx="256" cy="256" r="184" fill="none" stroke="url(#arcGrad)" stroke-width="14" opacity="0.24" />
+  <path d="M 102 184 A 170 170 0 0 1 392 146" fill="none" stroke="url(#arcGrad)" stroke-width="14" stroke-linecap="round" filter="url(#glow)" />
 
-  <!-- 中央立體徽章圓底 -->
-  <circle cx="256" cy="256" r="142" fill="url(#crimsonGrad)" />
-  <circle cx="256" cy="256" r="130" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3" />
+  <!-- 中央立體電光藍徽章圓底 -->
+  <circle cx="256" cy="256" r="142" fill="url(#sprintGrad)" />
+  <circle cx="256" cy="256" r="130" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="3" />
 
-  <!-- 利落幾何 ∑ 符號（融合收割斜角） -->
+  <!-- 俐落幾何 ∑ 符號（象徵數學核心與精準速練） -->
   <path
     d="M 326 174 H 188 L 266 256 L 188 338 H 326"
     fill="none"
-    stroke="url(#bladeGrad)"
+    stroke="url(#sigmaGrad)"
     stroke-width="28"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
-  <!-- 右上星芒（象徵斬獲與公式精準） -->
+  <!-- 右上星芒（象徵速練衝刺與滿星精熟） -->
   <path
     d="M 378 112 L 386 134 L 408 142 L 386 150 L 378 172 L 370 150 L 348 142 L 370 134 Z"
     fill="#fbbf24"

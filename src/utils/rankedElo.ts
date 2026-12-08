@@ -13,16 +13,16 @@ export interface RankTierMeta {
 export const RANK_TIERS: RankTierMeta[] = [
   {
     id: 'apprentice',
-    label: '見習死神',
+    label: '見習衝刺者',
     shortLabel: '見習',
-    emoji: '🌑',
+    emoji: '🌱',
     minElo: 800,
     nextMinElo: 1050,
     colorClass: 'tier-apprentice'
   },
   {
     id: 'bronze',
-    label: '青銅收割者',
+    label: '青銅速算師',
     shortLabel: '青銅',
     emoji: '🥉',
     minElo: 1050,
@@ -31,7 +31,7 @@ export const RANK_TIERS: RankTierMeta[] = [
   },
   {
     id: 'silver',
-    label: '白銀收割者',
+    label: '白銀速算師',
     shortLabel: '白銀',
     emoji: '🥈',
     minElo: 1200,
@@ -40,7 +40,7 @@ export const RANK_TIERS: RankTierMeta[] = [
   },
   {
     id: 'gold',
-    label: '黃金收割者',
+    label: '黃金速算師',
     shortLabel: '黃金',
     emoji: '🥇',
     minElo: 1400,
@@ -49,9 +49,9 @@ export const RANK_TIERS: RankTierMeta[] = [
   },
   {
     id: 'reaper',
-    label: '死神段位',
-    shortLabel: '死神',
-    emoji: '💀',
+    label: '極速宗師',
+    shortLabel: '宗師',
+    emoji: '⚡',
     minElo: 1600,
     nextMinElo: null,
     colorClass: 'tier-reaper'

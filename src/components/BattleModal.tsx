@@ -1089,7 +1089,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
             <div className="share-title-row">
               <Zap size={19} className="icon-red" />
               <h3>
-                死神即時對戰
+                即時速練對戰
                 {roomCode && <span className="battle-header-code">#{roomCode}</span>}
               </h3>
             </div>
@@ -1326,7 +1326,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                           <span className="rth-sub">
                             {tier.nextMinElo
                               ? `距離下一段位還差 ${nextGap} 分`
-                              : '已達最高「死神段位」殿堂！'}
+                              : '已達最高「極速宗師」殿堂！'}
                             ・戰績 {wins} 勝 / {played} 場
                           </span>
                           <span className="rth-sub">
@@ -2116,7 +2116,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       目前積分：<strong>{myPlayer.score}</strong> 分
                     </span>
                     <span>
-                      連斬：<strong>{myPlayer.combo}</strong> 🔥
+                      連擊：<strong>{myPlayer.combo}</strong> 🔥
                     </span>
                     <span>
                       目前名次：
@@ -2215,14 +2215,14 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                         <>
                           <CheckCircle2 size={16} />
                           <span>
-                            斬獲成功！本題 <strong>+{myCurrentAnswer.pts} 分</strong>（耗時{' '}
+                            答對得分！本題 <strong>+{myCurrentAnswer.pts} 分</strong>（耗時{' '}
                             {(myCurrentAnswer.ms / 1000).toFixed(1)}s），等待其他選手鎖定...
                           </span>
                         </>
                       ) : (
                         <>
                           <XCircle size={16} />
-                          <span>踩到死神陷阱！本題 +0 分，等待揭曉正解與詳解...</span>
+                          <span>踩到高頻陷阱！本題 +0 分，等待揭曉正解與詳解...</span>
                         </>
                       )}
                     </div>
@@ -2382,11 +2382,11 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                 ) : (
                   <>
                     <h4>
-                      {rankedContestants[0].avatarEmoji} {rankedContestants[0].nickname} 奪下死神冠軍！
+                      {rankedContestants[0].avatarEmoji} {rankedContestants[0].nickname} 奪下本局冠軍！
                     </h4>
                     <p>
                       冠軍積分 <strong>{rankedContestants[0].score}</strong> 分・答對{' '}
-                      {rankedContestants[0].correctCount}/{snapshot.questions.length} 題・最高連斬{' '}
+                      {rankedContestants[0].correctCount}/{snapshot.questions.length} 題・最高連擊{' '}
                       {rankedContestants[0].maxCombo}
                     </p>
                   </>
@@ -2499,7 +2499,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                           )}
                         </strong>
                         <span>
-                          答對 {p.correctCount}/{snapshot.questions.length} 題・最高連斬{' '}
+                          答對 {p.correctCount}/{snapshot.questions.length} 題・最高連擊{' '}
                           {p.maxCombo}
                         </span>
                       </div>
@@ -2529,7 +2529,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                 <div className="lb-mod-panel">
                   <div className="lb-mod-head">
                     <strong>
-                      <Flag size={14} className="icon-red" /> 檢舉對手「{battleReportTarget.nickname}」
+                      <Flag size={14} className="icon-danger" /> 檢舉對手「{battleReportTarget.nickname}」
                     </strong>
                     <button
                       type="button"

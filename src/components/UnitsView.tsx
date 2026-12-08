@@ -210,11 +210,11 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
                   className="chip-action"
                   onClick={() => onStartDueFlashcard('due')}
                 >
-                  待斬閃卡
+                  待練閃卡
                 </button>
                 {bookDueConcepts.length > 0 && (
                   <button type="button" className="chip-action" onClick={onOpenDueList}>
-                    本冊待斬 ({bookDueConcepts.length})
+                    本冊待練 ({bookDueConcepts.length})
                   </button>
                 )}
               </div>
@@ -241,9 +241,9 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
                 <ArrowRight size={18} />
               </span>
             </div>
-            <h2 className="hhm-title">全冊死神試煉</h2>
+            <h2 className="hhm-title">全冊速練試煉</h2>
             <p className="hhm-desc">
-              本冊已斬獲 <strong>{masteredCount}</strong> / {totalCount} 則觀念（{masteryPct}%）
+              本冊已精熟 <strong>{masteredCount}</strong> / {totalCount} 則觀念（{masteryPct}%）
             </p>
             <div className="progress-track thin">
               <div className="progress-fill" style={{ width: `${masteryPct}%` }} />
@@ -260,7 +260,7 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
               <span className="hdb-left">
                 <CalendarClock size={15} className="icon-amber" />
                 <span>
-                  遺忘曲線・今日待斬 <strong>{allDueConcepts.length}</strong> 則到期
+                  遺忘曲線・今日待練 <strong>{allDueConcepts.length}</strong> 則到期
                 </span>
               </span>
               <span className="hdb-cta">
@@ -271,7 +271,7 @@ export const UnitsView: React.FC<UnitsViewProps> = ({
             <div className="home-due-bar cleared">
               <span className="hdb-left">
                 <CheckCircle2 size={14} className="icon-green" />
-                <span>今日待斬已清空・明天預計 {upcomingDue.tomorrowCount} 則</span>
+                <span>今日待練已清空・明天預計 {upcomingDue.tomorrowCount} 則</span>
               </span>
             </div>
           )}

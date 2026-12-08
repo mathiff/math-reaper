@@ -26,7 +26,7 @@ export const PwaUpdateToast: React.FC<PwaToastProps> = ({ pwa }) => {
       <div className="pwa-floating-toast update" role="status" aria-live="polite">
         <div className="pwa-toast-text">
           <RefreshCw size={15} className="icon-indigo" />
-          <span>發現新版《死神數學》（含最新題庫與功能）</span>
+          <span>發現新版《數練速練》（含最新題庫與功能）</span>
         </div>
         <div className="pwa-toast-actions">
           <button type="button" className="pwa-toast-btn" onClick={() => void pwa.applyUpdate()}>

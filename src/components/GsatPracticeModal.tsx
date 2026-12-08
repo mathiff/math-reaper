@@ -373,7 +373,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
               <h3>歷屆學測真題實戰室（{yearSpanLabel}）</h3>
             </div>
             <p className="modal-sub">
-              純淨大考中心官方試題與 TikZ 重繪圖・已斬獲 {stats.correct} 題・曾錯 {stats.wrong} 題
+              純淨大考中心官方試題與 TikZ 重繪圖・已精熟 {stats.correct} 題・曾錯 {stats.wrong} 題
             </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="關閉學測真題室">
@@ -541,7 +541,7 @@ export const GsatPracticeModal: React.FC<GsatPracticeModalProps> = ({
                         <CheckCircle2 size={15} className="icon-green" />
                       )}
                       {rec && rec.wrongCount > 0 && rec.status !== 'correct' && (
-                        <XCircle size={15} className="icon-red" />
+                        <XCircle size={15} className="icon-danger" />
                       )}
                     </div>
                   </button>

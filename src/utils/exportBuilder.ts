@@ -123,14 +123,14 @@ export function resolveExportConcepts(
     baseList = [...config.customConcepts];
     const label = config.customTitle?.trim() || '自訂篩選清單';
     scopeLabel = label;
-    defaultTitle = `死神數學｜${label}`;
+    defaultTitle = `數練・速練｜${label}`;
     defaultSubtitle = `共 ${baseList.length} 則精選觀念`;
     fileSlug = `custom-${baseList.length}`;
     shareUrl = null;
   } else if (config.scopeKind === 'due') {
     baseList = getAllDueConcepts(getRecord);
-    scopeLabel = '今日待斬（SRS 遺忘曲線到期）';
-    defaultTitle = '死神數學｜今日待斬遺忘曲線小考';
+    scopeLabel = '今日待練（SRS 遺忘曲線到期）';
+    defaultTitle = '數練・速練｜今日待練遺忘曲線速測卷';
     defaultSubtitle = '依 1→3→7→14→30 天記憶曲線自動排程之今日到期觀念';
     fileSlug = 'srs-due';
     shareUrl = buildQuizShareUrl({
@@ -144,7 +144,7 @@ export function resolveExportConcepts(
   } else if (config.scopeKind === 'allWeak') {
     baseList = getAllWeakConcepts(getRecord);
     scopeLabel = '全 10 冊跨冊總錯題本';
-    defaultTitle = '死神數學｜跨冊錯題本觀念檢核';
+    defaultTitle = '數練・速練｜跨冊錯題本觀念速測卷';
     defaultSubtitle = '涵蓋全 10 冊不熟／曾答錯觀念';
     fileSlug = 'all-weak';
     shareUrl = buildQuizShareUrl({
@@ -158,7 +158,7 @@ export function resolveExportConcepts(
   } else if (config.scopeKind === 'allStarred') {
     baseList = allConcepts.filter((c) => getRecord(c.id).starred);
     scopeLabel = '全 10 冊星號收藏';
-    defaultTitle = '死神數學｜跨冊星號收藏複習';
+    defaultTitle = '數練・速練｜跨冊星號收藏複習';
     defaultSubtitle = '全 10 冊個人星號標記重點觀念';
     fileSlug = 'all-starred';
     shareUrl = null;
@@ -431,7 +431,7 @@ function escapeMdTableCell(text: string): string {
 }
 
 function masteryText(m: ConceptUserRecord['mastery']): string {
-  if (m === 'mastered') return '已斬獲';
+  if (m === 'mastered') return '已精熟';
   if (m === 'learning') return '需加強';
   return '未學習';
 }
@@ -448,7 +448,7 @@ export function buildMarkdownDocument(
   if (options.includeFrontmatter) {
     lines.push('---');
     lines.push('類型: 複習單');
-    lines.push('來源: 死神數學');
+    lines.push('來源: 數練速練 MathSprint');
     lines.push(`範圍: ${options.scopeLabel}`);
     lines.push(`觀念數: ${concepts.length}`);
     lines.push(`建立日期: ${today}`);
@@ -528,7 +528,7 @@ export function buildMarkdownDocument(
         lines.push(`> - **完整敘述**：${c.statement}`);
         lines.push(`> - **適用前提**：${c.conditions}`);
         if (options.includeExampleAndPitfall) {
-          lines.push(`> - **死神陷阱**：${c.pitfall}`);
+          lines.push(`> - **高頻陷阱**：${c.pitfall}`);
         }
         if (options.includePersonalNotes && rec.note.trim()) {
           lines.push(`> - **個人筆記**：${rec.note.trim().replace(/\r?\n/g, ' ')}`);
@@ -571,7 +571,7 @@ export function buildMarkdownDocument(
       if (options.includeExampleAndPitfall) {
         lines.push(`- **標準範例**：${c.example}`);
         lines.push('');
-        lines.push('> [!warning] 死神陷阱');
+        lines.push('> [!warning] 高頻陷阱');
         lines.push(`> ${c.pitfall}`);
       }
 
@@ -596,5 +596,5 @@ export function buildMarkdownDocument(
 }
 
 export function buildMarkdownFileName(fileSlug: string): string {
-  return `math-reaper-${fileSlug}-${getTodayStamp()}.md`;
+  return `mathsprint-${fileSlug}-${getTodayStamp()}.md`;
 }

@@ -137,8 +137,8 @@ function makePlayerRecord(
   const elo = profile.competitive?.eloRating ?? INITIAL_ELO;
   return {
     uid: profile.uid,
-    nickname: (profile.nickname || '死神見習生').slice(0, 16),
-    avatarEmoji: profile.avatarEmoji || '💀',
+    nickname: (profile.nickname || '速練見習生').slice(0, 16),
+    avatarEmoji: profile.avatarEmoji || '⚡',
     classId: profile.classId ?? null,
     eloRating: elo,
     rankTier: profile.competitive?.rankTier ?? eloToRankTier(elo),
@@ -779,8 +779,8 @@ export async function startRankedMatchmaking(
 
   const myEntry: RankedMatchQueueEntry = {
     uid: myUid,
-    nickname: (params.profile.nickname || '死神見習生').slice(0, 16),
-    avatarEmoji: params.profile.avatarEmoji || '💀',
+    nickname: (params.profile.nickname || '速練見習生').slice(0, 16),
+    avatarEmoji: params.profile.avatarEmoji || '⚡',
     classId: params.profile.classId ?? null,
     eloRating: myElo,
     rankTier: myTier,

@@ -32,9 +32,9 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
           <div className="share-modal-head-title">
             <div className="share-title-row">
               <HelpCircle size={19} className="icon-red" />
-              <h3>死神數學｜快速上手指南</h3>
+              <h3>數練速練 MathSprint｜快速上手指南</h3>
             </div>
-            <p className="modal-sub">108 課綱高中全 10 冊觀念特訓・免登入即可使用</p>
+            <p className="modal-sub">先熟練觀念，再速練解題・108 課綱高中全 10 冊免登入可用</p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="關閉使用說明">
             <X size={20} />
@@ -76,7 +76,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <strong>1. 單元庫｜切換冊別與掌握進度</strong>
                 </div>
                 <p>
-                  上方冊別列涵蓋高一至高三全 10 冊（必修、數 A／數 B、選修數甲／數乙）。可一眼查看每單元收割進度，或點「本冊課綱」對照 108 課綱條目。
+                  上方冊別列涵蓋高一至高三全 10 冊（必修、數 A／數 B、選修數甲／數乙）。可一眼查看每單元精熟進度，或點「本冊課綱」對照 108 課綱條目。
                 </p>
               </div>
 
@@ -85,10 +85,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <span className="help-step-icon">
                     <BookOpen size={16} />
                   </span>
-                  <strong>2. 背誦清單｜死神遮罩＋前提陷阱</strong>
+                  <strong>2. 背誦清單｜快刷遮罩＋前提陷阱</strong>
                 </div>
                 <p>
-                  開啟上方「<strong>遮敘述（看名背式）</strong>」或「<strong>遮名稱（看式猜名）</strong>」，先默背再點擊揭曉。展開卡片可檢視適用前提、標準範例、死神陷阱並記錄個人口訣；搜尋框輸入 <code>CON-...</code> 編碼可跨 10 冊秒查。
+                  開啟上方「<strong>遮敘述（看名背式）</strong>」或「<strong>遮名稱（看式猜名）</strong>」，先默背再點擊揭曉。展開卡片可檢視適用前提、標準範例、高頻陷阱並記錄個人口訣；搜尋框輸入 <code>CON-...</code> 編碼可跨 10 冊秒查。
                 </p>
               </div>
 
@@ -97,7 +97,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <span className="help-step-icon">
                     <Swords size={16} />
                   </span>
-                  <strong>3. 死神測驗｜段考組合＆錯題狙擊</strong>
+                  <strong>3. 速練測驗｜段考組合＆錯題狙擊</strong>
                 </div>
                 <p>
                   提供各冊段考快捷範圍、自訂跨單元複選與跨冊大考組合，混合四種觀念題型；亦內建「<strong>歷屆學測真題實戰室（83–115 年）</strong>」支援單選、多選計分與選填自動批改，展開背誦清單的觀念卡也可直接預覽對應歷屆學測考題與官方答對率。
@@ -109,10 +109,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <span className="help-step-icon">
                     <Sparkles size={16} />
                   </span>
-                  <strong>4. 閃卡快刷、遺忘曲線＆死神排位賽</strong>
+                  <strong>4. 閃卡快刷、遺忘曲線＆段位排位賽</strong>
                 </div>
                 <p>
-                  手機單手左右滑動（電腦可用 <code>Space</code> 翻面、<code>←/→</code> 評分）快速標記熟悉度。系統會依 <strong>1 → 3 → 7 → 14 → 30 天</strong> 記憶曲線自動排定下次複習日；點擊上方閃電「<strong>即時對戰</strong>」還可參加 1v1 <strong>排位賽</strong>（5 階死神段位・Elo 積分）衝刺「👑 賽季段位榜」！
+                  手機單手左右滑動（電腦可用 <code>Space</code> 翻面、<code>←/→</code> 評分）快速標記熟悉度。系統會依 <strong>1 → 3 → 7 → 14 → 30 天</strong> 記憶曲線自動排定下次複習日；點擊「<strong>即時對戰</strong>」還可參加 1v1 <strong>排位賽</strong>（5 階速練段位・Elo 積分）衝刺「👑 賽季段位榜」！
                 </p>
               </div>
 
@@ -136,7 +136,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
                   <strong>課堂投影派題（掃碼直接開考）</strong>
                 </div>
                 <p>
-                  在「死神測驗」勾選段考或指定單元、題型與題數後，點擊「<strong>分享這份測驗（連結／QR Code）</strong>」。預設開啟「掃碼後直接開考」，投到布幕給全班掃碼，學生點開即進入第一題免設定。
+                  在「速練測驗」勾選段考或指定單元、題型與題數後，點擊「<strong>分享這份測驗（連結／QR Code）</strong>」。預設開啟「掃碼後直接開考」，投到布幕給全班掃碼，學生點開即進入第一題免設定。
                 </p>
               </div>
 
@@ -200,7 +200,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
           )}
 
           <button type="button" className="primary-btn full-width" onClick={onClose}>
-            我知道了，開始收割觀念
+            我知道了，開始速練觀念
           </button>
         </div>
       </div>

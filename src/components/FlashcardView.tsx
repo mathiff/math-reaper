@@ -171,10 +171,10 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
       const nextSrs = computeSrsFromMastery(getRecord(current.id), mastery);
       if (mastery === 'mastered') {
         showQuickToast(
-          `✓ 已斬獲・${nextSrs.intervalDays} 天後複習（Lv.${nextSrs.srsBox ?? 1}）`
+          `✓ 已精熟・${nextSrs.intervalDays} 天後複習（Lv.${nextSrs.srsBox ?? 1}）`
         );
       } else {
-        showQuickToast('排回今日待斬・稍後再練');
+        showQuickToast('排回今日待練・稍後再練');
       }
 
       const targetId = current.id;
@@ -384,16 +384,16 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
           }}
         >
           <option value="all">全部觀念（{concepts.length}）</option>
-          <option value="bookDue">⏰ 本冊今日待斬（SRS）</option>
+          <option value="bookDue">⏰ 本冊今日待練（SRS）</option>
           {units.map((u) => (
             <option key={u.unitNumber} value={`unit-${u.unitNumber}`}>
               U{String(u.unitNumber).padStart(2, '0')} {u.title}
             </option>
           ))}
-          <option value="weak">尚未斬獲</option>
+          <option value="weak">尚未精熟</option>
           <option value="starred">★ 星號收藏</option>
           <optgroup label="跨冊大考與遺忘曲線">
-            <option value="due">⏰ 今日待斬（全 10 冊 SRS）</option>
+            <option value="due">⏰ 今日待練（全 10 冊 SRS）</option>
             {EXAM_PACKS.map((pack) => (
               <option key={pack.id} value={`pack-${pack.id}`}>
                 {pack.label}（{pack.desc}）
@@ -468,7 +468,7 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
                   style={{ opacity: exitingDir ? 1 : Math.max(0.2, swipeRatio) }}
                 >
                   <CheckCircle2 size={16} />
-                  <span>已斬獲</span>
+                  <span>已精熟</span>
                 </div>
               )}
               {swipeDir === 'left' && (
@@ -547,7 +547,7 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
                   <div className="detail-box pitfall-box compact">
                     <div className="detail-label">
                       <AlertTriangle size={14} />
-                      <span>死神陷阱</span>
+                      <span>高頻陷阱</span>
                     </div>
                     <p>
                       <MathText text={current.pitfall} />
@@ -572,17 +572,17 @@ export const FlashcardView: React.FC<FlashcardViewProps> = ({
               onClick={() => handleGrade('mastered')}
             >
               <CheckCircle2 size={17} />
-              <span>已斬獲！</span>
+              <span>已精熟！</span>
               <kbd className="fc-kbd">→</kbd>
             </button>
           </div>
 
           <div className="fc-shortcut-hint" aria-label="操作提示">
-            <span className="fc-hint-mobile">👈 左滑「不熟」・點擊翻面・右滑「已斬獲」👉</span>
+            <span className="fc-hint-mobile">👈 左滑「不熟」・點擊翻面・右滑「已精熟」👉</span>
             <span className="fc-hint-desktop">
               <Keyboard size={13} />
               <span>
-                <kbd>Space</kbd> 翻面 · <kbd>←</kbd> 不熟 · <kbd>→</kbd> 已斬獲 · <kbd>S</kbd> 星號 ·{' '}
+                <kbd>Space</kbd> 翻面 · <kbd>←</kbd> 不熟 · <kbd>→</kbd> 已精熟 · <kbd>S</kbd> 星號 ·{' '}
                 <kbd>R</kbd> 洗牌（亦支援滑鼠左右拖曳）
               </span>
             </span>

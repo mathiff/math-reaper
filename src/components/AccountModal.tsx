@@ -33,11 +33,11 @@ interface AccountModalProps {
 }
 
 const RANK_TIER_LABELS: Record<string, string> = {
-  apprentice: '見習死神',
-  bronze: '青銅收割者',
-  silver: '白銀收割者',
-  gold: '黃金收割者',
-  reaper: '死神段位'
+  apprentice: '見習衝刺者',
+  bronze: '青銅速算師',
+  silver: '白銀速算師',
+  gold: '黃金速算師',
+  reaper: '極速宗師'
 };
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -147,7 +147,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <strong>雲端同步尚未啟用（本機離線模式）</strong>
                 </div>
                 <p>
-                  目前網站以純本機模式運行，所有收割進度、星號收藏與個人筆記皆安全存在你的瀏覽器中。待管理員填入 Firebase 設定檔（詳見專案內 <code>FIREBASE_SETUP.md</code>）後，此處將自動開啟 Google 登入、跨裝置同步、全班答對率統計與排行榜資料累積。
+                  目前網站以純本機模式運行，所有精熟進度、星號收藏與個人筆記皆安全存在你的瀏覽器中。待管理員填入 Firebase 設定檔（詳見專案內 <code>FIREBASE_SETUP.md</code>）後，此處將自動開啟 Google 登入、跨裝置同步、全班答對率統計與排行榜資料累積。
                 </p>
               </div>
 
@@ -157,7 +157,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <Trophy size={15} className="icon-amber" />
                     <strong>排行榜欄位已預留（F11）</strong>
                   </div>
-                  <p>已預先規劃週榜、最高連斬、總斬獲與匿名暱稱資料結構，啟用雲端即可自動累積。</p>
+                  <p>已預先規劃週榜、最高連擊、總精熟數與匿名暱稱資料結構，啟用雲端即可自動累積。</p>
                 </div>
                 <div className="future-feature-card">
                   <div className="future-feature-head">
@@ -221,7 +221,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </div>
                 <div className="cloud-benefit-item">
                   <Trophy size={15} className="icon-amber" />
-                  <span>自動累積週斬獲、最高連斬與總斬獲數據，為排行榜做好準備</span>
+                  <span>自動累積週答對、最高連擊與總精熟數據，為排行榜做好準備</span>
                 </div>
               </div>
 
@@ -314,17 +314,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {cloud.profile && (
                 <div className="cloud-stats-grid">
                   <div className="cloud-stat-tile">
-                    <span className="cst-label">本週斬獲（{cloud.profile.stats.weekKey}）</span>
+                    <span className="cst-label">本週答對（{cloud.profile.stats.weekKey}）</span>
                     <strong className="cst-value">{cloud.profile.stats.weeklyCorrect} 題</strong>
                   </div>
                   <div className="cloud-stat-tile">
-                    <span className="cst-label">歷史最高連斬</span>
+                    <span className="cst-label">歷史最高連擊</span>
                     <strong className="cst-value">
                       <Flame size={14} className="icon-amber" /> {cloud.profile.stats.maxCombo}
                     </strong>
                   </div>
                   <div className="cloud-stat-tile">
-                    <span className="cst-label">已斬獲總觀念</span>
+                    <span className="cst-label">已精熟總觀念</span>
                     <strong className="cst-value">{cloud.profile.stats.masteredCount} 則</strong>
                   </div>
                   <div className="cloud-stat-tile">
@@ -382,7 +382,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={nickname}
                       disabled={cloud.profile.moderation.nicknameLocked}
                       onChange={(e) => setNickname(e.target.value)}
-                      placeholder="輸入你的死神代號..."
+                      placeholder="輸入你的速練代號..."
                       className="text-input"
                     />
                   </label>
@@ -448,7 +448,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       <span className="live-badge">立即查看</span>
                     </div>
                     <p>
-                      比拼本週答對、最高連斬、總斬獲與精準勝率（≥20 題），支援本班與全站 Top 20 切榜。
+                      比拼本週答對、最高連擊、總精熟數與精準勝率（≥20 題），支援本班與全站 Top 20 切榜。
                     </p>
                   </button>
                   <div className="future-feature-card">
@@ -458,7 +458,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       <span className="soon-badge">F12／F13</span>
                     </div>
                     <p>
-                      目前段位：{RANK_TIER_LABELS[cloud.profile.competitive.rankTier] ?? '見習死神'}（
+                      目前段位：{RANK_TIER_LABELS[cloud.profile.competitive.rankTier] ?? '見習衝刺者'}（
                       {cloud.profile.competitive.eloRating} Elo）・對戰 {cloud.profile.competitive.battleWins} 勝 /{' '}
                       {cloud.profile.competitive.battlePlayed} 場
                     </p>

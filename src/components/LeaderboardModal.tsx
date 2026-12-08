@@ -14,11 +14,11 @@ import {
   Settings2,
   Shield,
   ShieldCheck,
-  Skull,
   Target,
   Trophy,
   Users,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import {
   LeaderboardMetric,
@@ -66,15 +66,15 @@ const METRIC_META: Record<
     unit: '題'
   },
   combo: {
-    label: '最高連斬',
-    shortLabel: '連斬',
-    desc: '單場死神測驗歷史最高連續答對紀錄',
-    unit: '連斬'
+    label: '最高連擊',
+    shortLabel: '連擊',
+    desc: '單場速練測驗歷史最高連續答對紀錄',
+    unit: '連擊'
   },
   mastered: {
-    label: '總斬獲數',
-    shortLabel: '總斬獲',
-    desc: '全 10 冊累計已掌握（斬獲）之高中數學觀念總數',
+    label: '總精熟數',
+    shortLabel: '總精熟',
+    desc: '全 10 冊累計已精熟掌握之高中數學觀念總數',
     unit: '則'
   },
   accuracy: {
@@ -86,7 +86,7 @@ const METRIC_META: Record<
   elo: {
     label: '賽季段位',
     shortLabel: '段位',
-    desc: 'F13 排位賽 Elo 段位積分排行（見習→青銅→白銀→黃金→死神）',
+    desc: '排位賽 Elo 段位積分排行（見習→青銅→白銀→黃金→宗師）',
     unit: '分'
   }
 };
@@ -106,7 +106,7 @@ function getEntryMetricValue(entry: LeaderboardProfileDoc, metric: LeaderboardMe
 
 function formatPrimaryMetric(entry: LeaderboardProfileDoc, metric: LeaderboardMetric): string {
   if (metric === 'weekly') return `${entry.weeklyCorrect} 題`;
-  if (metric === 'combo') return `${entry.maxCombo} 連斬`;
+  if (metric === 'combo') return `${entry.maxCombo} 連擊`;
   if (metric === 'mastered') return `${entry.masteredCount} 則`;
   if (metric === 'elo') {
     const elo = entry.eloRating ?? INITIAL_ELO;
@@ -129,7 +129,7 @@ function formatSecondaryMetric(entry: LeaderboardProfileDoc, metric: Leaderboard
     return `累計答對 ${entry.totalQuizCorrect} 題`;
   }
   if (metric === 'mastered') {
-    return `全 10 冊・最高 ${entry.maxCombo} 連斬`;
+    return `全 10 冊・最高 ${entry.maxCombo} 連擊`;
   }
   if (metric === 'elo') {
     const tier = getRankTierMeta(entry.eloRating ?? INITIAL_ELO);
@@ -146,7 +146,7 @@ function formatGapText(
   const diff = prevVal - myVal;
   if (diff <= 0) return '與上一名同分，再答對 1 題就能反超！';
   if (metric === 'weekly') return `距離上一名還差 ${diff} 題`;
-  if (metric === 'combo') return `距離上一名還差 ${diff} 連斬`;
+  if (metric === 'combo') return `距離上一名還差 ${diff} 連擊`;
   if (metric === 'mastered') return `距離上一名還差 ${diff} 則觀念`;
   if (metric === 'elo') return `距離上一名還差 ${diff} 排位積分`;
   const pctDiff = (diff / 10).toFixed(1);
@@ -312,7 +312,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const renderMetricIcon = (m: LeaderboardMetric) => {
     if (m === 'weekly') return <Calendar size={14} />;
     if (m === 'combo') return <Flame size={14} />;
-    if (m === 'mastered') return <Skull size={14} />;
+    if (m === 'mastered') return <Zap size={14} />;
     if (m === 'elo') return <Crown size={14} />;
     return <Target size={14} />;
   };
@@ -379,7 +379,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           <div className="share-modal-head-title">
             <div className="share-title-row">
               <Trophy size={19} className="icon-amber" />
-              <h3>死神排行榜</h3>
+              <h3>速練排行榜</h3>
               <span className="lb-week-pill">{weekKey}</span>
             </div>
             <p className="modal-sub">
@@ -445,7 +445,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 </div>
                 <h4>登入解鎖班級與全站排行榜</h4>
                 <p>
-                  比拼本週刷題斬獲、單場最高連斬、全 10 冊總斬獲與精準勝率！登入後可自行決定是否公開上榜與設定匿名暱稱。
+                  比拼本週刷題答對、單場最高連擊、全 10 冊總精熟數與精準勝率！登入後可自行決定是否公開上榜與設定匿名暱稱。
                 </p>
               </div>
 
@@ -549,7 +549,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 <div className="lb-mod-panel">
                   <div className="lb-mod-head">
                     <strong>
-                      <Flag size={14} className="icon-red" /> 檢舉玩家「{reportTarget.nickname}」
+                      <Flag size={14} className="icon-danger" /> 檢舉玩家「{reportTarget.nickname}」
                     </strong>
                     <button
                       type="button"
@@ -749,8 +749,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     {metric === 'accuracy'
                       ? `尚無公開上榜者達到 ${MIN_ACCURACY_LEADERBOARD_ANSWERS} 題勝率門檻，搶先達標就能獨佔榜首！`
                       : metric === 'weekly'
-                        ? `本週（${weekKey}）尚未有人完成測驗並公開上榜，快去死神測驗搶下本週頭香！`
-                        : '快開啟下方「公開上榜」並完成一場測驗，成為第一位登榜的死神收割者！'}
+                        ? `本週（${weekKey}）尚未有人完成測驗並公開上榜，快去速練測驗搶下本週頭香！`
+                        : '快開啟下方「公開上榜」並完成一場測驗，成為第一位登榜的速練挑戰者！'}
                   </p>
                 </div>
               )}
@@ -769,7 +769,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                           className={`lb-podium-card rank-${rank} ${isMe ? 'is-me' : ''}`}
                         >
                           <div className="lb-podium-medal">{medal}</div>
-                          <div className="lb-podium-avatar">{entry.avatarEmoji || '💀'}</div>
+                          <div className="lb-podium-avatar">{entry.avatarEmoji || '⚡'}</div>
                           <div className="lb-podium-name" title={entry.nickname}>
                             <span>{entry.nickname}</span>
                             {isMe && <span className="lb-me-tag">你</span>}
@@ -830,7 +830,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                         return (
                           <div key={entry.uid} className={`lb-row ${isMe ? 'is-me' : ''}`}>
                             <span className="lb-row-rank">#{rank}</span>
-                            <span className="lb-row-avatar">{entry.avatarEmoji || '💀'}</span>
+                            <span className="lb-row-avatar">{entry.avatarEmoji || '⚡'}</span>
                             <div className="lb-row-identity">
                               <div className="lb-row-name-line">
                                 <strong>{entry.nickname}</strong>
@@ -928,7 +928,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                   ) : (
                     <div className="lb-my-rank-bar">
                       <div className="lb-my-left">
-                        <span className="lb-my-avatar">{cloud.profile.avatarEmoji || '💀'}</span>
+                        <span className="lb-my-avatar">{cloud.profile.avatarEmoji || '⚡'}</span>
                         <div className="lb-my-text">
                           <div className="lb-my-title">
                             <strong>{cloud.profile.nickname}</strong>
@@ -955,7 +955,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                                       cloud.profile.stats.totalQuizAnswered
                                     } 題即可入榜！`
                                   : myCurrentMetricValue <= 0
-                                    ? '完成一場死神測驗即可刷新你的排行成績！'
+                                    ? '完成一場速練測驗即可刷新你的排行成績！'
                                     : scope === 'global'
                                       ? '目前尚未擠進全站 Top 20，再衝幾題就能登榜！'
                                       : '資料已同步，點右上角重新整理可查看最新名次。'}

@@ -24,7 +24,7 @@ export interface BuiltBattleQuestion {
 }
 
 /** 預設互動表情（無自由打字，杜絕校園紛爭） */
-export const BATTLE_EMOJIS = ['🔥', '💀', '😱', '👏', '💡', '⚡'] as const;
+export const BATTLE_EMOJIS = ['🔥', '⚡', '😱', '👏', '💡', '🚀'] as const;
 
 /** 預設無害快捷短語 */
 export const BATTLE_PHRASES = [

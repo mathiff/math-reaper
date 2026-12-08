@@ -172,7 +172,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
   };
 
   const masteryLabel = (m: MasteryLevel) => {
-    if (m === 'mastered') return '已斬獲';
+    if (m === 'mastered') return '已精熟';
     if (m === 'learning') return '需加強';
     return '未學習';
   };
@@ -266,7 +266,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
             className={`mini-tab ${statusFilter === 'due' ? 'active' : ''}`}
             onClick={() => setStatusFilter('due')}
           >
-            ⏰ 今日待斬
+            ⏰ 今日待練
           </button>
           <button
             className={`mini-tab ${statusFilter === 'starred' ? 'active' : ''}`}
@@ -296,7 +296,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
                 parts.push(`U${String(unitFilter).padStart(2, '0')}`);
               }
               if (categoryFilter !== '全部') parts.push(categoryFilter);
-              if (statusFilter === 'due') parts.push('今日待斬');
+              if (statusFilter === 'due') parts.push('今日待練');
               else if (statusFilter === 'starred') parts.push('星號收藏');
               else if (statusFilter === 'weak') parts.push('不熟錯題');
               else if (statusFilter === 'new') parts.push('未學習');
@@ -531,7 +531,7 @@ export const StudyListView: React.FC<StudyListViewProps> = ({
                     <div className="detail-box pitfall-box">
                       <div className="detail-label">
                         <AlertTriangle size={15} />
-                        <span>死神陷阱（常見迷思）</span>
+                        <span>高頻陷阱（常見迷思）</span>
                       </div>
                       <p>
                         <MathText text={item.pitfall} />

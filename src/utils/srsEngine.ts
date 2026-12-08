@@ -300,7 +300,7 @@ export function formatSrsBadge(
     return { label: `逾期 ${Math.abs(diff)} 天`, tone: 'due', box };
   }
   if (diff === 0) {
-    return { label: '今日待斬', tone: 'due', box };
+    return { label: '今日待練', tone: 'due', box };
   }
   if (diff === 1) {
     return { label: `明天複習・Lv.${box}`, tone: 'soon', box };

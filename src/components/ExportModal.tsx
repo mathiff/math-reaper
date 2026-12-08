@@ -374,7 +374,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   className={`choice-pill ${scopeKind === 'due' ? 'active' : ''}`}
                   onClick={() => setScopeKind('due')}
                 >
-                  ⏰ 今日待斬 (SRS)
+                  ⏰ 今日待練 (SRS)
                 </button>
                 <button
                   type="button"
@@ -796,7 +796,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                             checked={includeExampleAndPitfall}
                             onChange={(e) => setIncludeExampleAndPitfall(e.target.checked)}
                           />
-                          <span>含標準範例與死神陷阱</span>
+                          <span>含標準範例與高頻陷阱</span>
                         </label>
                         <label className="export-check-pill">
                           <input

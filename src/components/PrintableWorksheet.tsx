@@ -253,7 +253,7 @@ const SingleWorksheetPaper: React.FC<SinglePaperProps> = ({
       <header className="ws-header">
         <div className="ws-header-main">
           <div className="ws-title-line">
-            <h1 className="ws-title">{title || '死神數學｜觀念小考'}</h1>
+            <h1 className="ws-title">{title || '數練・速練｜觀念速測卷'}</h1>
             <span className={`ws-edition-tag ${isTeacher ? 'teacher' : 'student'}`}>
               {isTeacher ? '教師解答卷' : '學生卷'}
             </span>
@@ -283,6 +283,9 @@ const SingleWorksheetPaper: React.FC<SinglePaperProps> = ({
             姓名：<em className="ws-fill-line md" />
           </span>
           <span>
+            限時：<em className="ws-fill-line xs" /> 分鐘
+          </span>
+          <span>
             得分：<em className="ws-fill-line sm" />
           </span>
         </div>
@@ -308,7 +311,7 @@ const SingleWorksheetPaper: React.FC<SinglePaperProps> = ({
       </div>
 
       <footer className="ws-footer">
-        <span>死神數學 Math Reaper｜108 課綱原創高中數學觀念題庫</span>
+        <span>數練・速練 MathSprint｜先熟練觀念，再速練解題・108 課綱原創高中數學觀念題庫</span>
         <span>https://mathiff.github.io/math-reaper/</span>
       </footer>
     </section>

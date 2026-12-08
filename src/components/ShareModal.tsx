@@ -58,7 +58,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
         summaryLine: `${concept.id}｜${concept.category}`,
         conceptName: concept.name,
         url,
-        fileName: `math-reaper-${concept.id}.png`,
+        fileName: `mathsprint-${concept.id}.png`,
         showUnitTabs: false,
         showAutostartToggle: false
       };
@@ -86,7 +86,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
             : `${book.title}｜${uCode}｜${tabText}`,
         conceptName: null,
         url,
-        fileName: `math-reaper-${payload.bookId}-${uCode.toLowerCase()}-${unitTab}.png`,
+        fileName: `mathsprint-${payload.bookId}-${uCode.toLowerCase()}-${unitTab}.png`,
         showUnitTabs: true,
         showAutostartToggle: unitTab === 'quiz'
       };
@@ -102,9 +102,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
             : payload.scopeKind === 'allStarred'
               ? '全 10 冊星號收藏'
               : payload.scopeKind === 'due'
-                ? '今日待斬（SRS 遺忘曲線）'
+                ? '今日待練（SRS 遺忘曲線）'
                 : payload.scopeKind === 'bookDue'
-                  ? '本冊今日待斬'
+                  ? '本冊今日待練'
                   : payload.scopeKind === 'books' && payload.selectedBooks?.length
                     ? `${payload.selectedBooks.length} 冊聯集抽考`
                     : payload.scopeKind === 'pack' && payload.packId
@@ -138,12 +138,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
     });
 
     return {
-      title: '派發這份死神測驗',
+      title: '派發這份速練測驗',
       subtitle: '投出 QR Code 或貼進班群，學生點開即同步相同範圍',
       summaryLine: `${headText}｜${scopeText}｜${QUIZ_MODE_LABELS[payload.mode]}${challengeTag}｜${countText}`,
       conceptName: null,
       url,
-      fileName: `math-reaper-quiz-${payload.bookId}.png`,
+      fileName: `mathsprint-quiz-${payload.bookId}.png`,
       showUnitTabs: false,
       showAutostartToggle: true
     };
@@ -204,10 +204,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
     if (!canNativeShare) return;
     try {
       await navigator.share({
-        title: `死神數學｜${shareInfo.summaryLine}`,
+        title: `數練速練 MathSprint｜${shareInfo.summaryLine}`,
         text: shareInfo.conceptName
-          ? `死神數學觀念：${shareInfo.conceptName}（${shareInfo.summaryLine}）`
-          : `死神數學派題：${shareInfo.summaryLine}`,
+          ? `數練速練觀念：${shareInfo.conceptName}（${shareInfo.summaryLine}）`
+          : `數練速練派題：${shareInfo.summaryLine}`,
         url: shareInfo.url
       });
     } catch {
@@ -281,7 +281,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ payload, onClose }) => {
           <div className="qr-stage">
             <div className="qr-frame">
               {qrDataUrl ? (
-                <img src={qrDataUrl} alt="死神數學分享 QR Code" className="qr-img" />
+                <img src={qrDataUrl} alt="數練速練分享 QR Code" className="qr-img" />
               ) : (
                 <div className="qr-placeholder">產生 QR Code 中...</div>
               )}

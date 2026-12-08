@@ -61,7 +61,7 @@ export type ShareModalPayload =
     };
 
 export const QUIZ_MODE_LABELS: Record<QuizMode, string> = {
-  mixed: '綜合死神試煉',
+  mixed: '綜合速練試煉',
   mcq: '名義互測（選擇）',
   cloze: '關鍵條件填空',
   tf: '觀念抓錯是非'
@@ -71,7 +71,7 @@ export const QUIZ_CHALLENGE_LABELS: Record<QuizChallengeMode, string> = {
   normal: '標準模式',
   timed: '智慧限時（15–45 秒）',
   survival: '三命生存戰',
-  reaper: '死神地獄（智慧限時＋三命）'
+  reaper: '極速地獄（智慧限時＋三命）'
 };
 
 const VALID_MODES = new Set<QuizMode>(['mixed', 'mcq', 'cloze', 'tf']);

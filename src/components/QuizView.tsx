@@ -15,14 +15,14 @@ import {
   QrCode,
   RotateCcw,
   Shield,
-  Skull,
   Sparkles,
   Swords,
   Timer,
   Volume2,
   VolumeX,
   X,
-  XCircle
+  XCircle,
+  Zap
 } from 'lucide-react';
 import {
   BookExamPreset,
@@ -612,7 +612,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
     const bookScopeSummary =
       scopeKind === 'bookDue'
-        ? `${currentBook.title}・今日待斬`
+        ? `${currentBook.title}・今日待練`
         : scopeKind === 'weak'
           ? `${currentBook.title}・不熟／錯題`
           : scopeKind === 'starred'
@@ -628,7 +628,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             <div className="setup-header-main">
               <Swords size={22} className="icon-red" />
               <div>
-                <h2>死神觀念測驗</h2>
+                <h2>速練觀念測驗</h2>
                 <p className="section-sub">支援跨冊多選聯考、智慧動態限時與段考精準抽題</p>
               </div>
             </div>
@@ -743,7 +743,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       setShowUnitPicker(false);
                     }}
                   >
-                    ⏰ 待斬 ({bookDueCount})
+                    ⏰ 待練 ({bookDueCount})
                   </button>
                   <button
                     type="button"
@@ -947,7 +947,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     className={`pack-pill srs-due-pill ${scopeKind === 'due' ? 'active' : ''}`}
                     onClick={() => setScopeKind('due')}
                   >
-                    <strong>⏰ 今日待斬（遺忘曲線）</strong>
+                    <strong>⏰ 今日待練（遺忘曲線）</strong>
                     <span>全 10 冊到期複習・{allDueCount} 則</span>
                   </button>
                   <button
@@ -977,7 +977,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               {[
                 {
                   id: 'mixed' as QuizMode,
-                  title: '綜合死神試煉',
+                  title: '綜合速練試煉',
                   desc: '混合選擇、填空與觀念抓錯是非題'
                 },
                 {
@@ -1028,14 +1028,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {
                   id: 'survival' as QuizChallengeMode,
                   title: '三命生存戰',
-                  desc: `起始 ${SURVIVAL_MAX_LIVES} 顆愛心，答錯 3 題立即陣亡`,
+                  desc: `起始 ${SURVIVAL_MAX_LIVES} 顆愛心，答錯 3 題挑戰結束`,
                   icon: <Heart size={15} />
                 },
                 {
                   id: 'reaper' as QuizChallengeMode,
-                  title: '死神地獄',
+                  title: '極速地獄',
                   desc: `智慧限時（${MIN_ADAPTIVE_SECONDS}–${MAX_ADAPTIVE_SECONDS} 秒）＋ 三命生存雙重壓迫`,
-                  icon: <Skull size={15} />
+                  icon: <Zap size={15} />
                 }
               ].map((c) => (
                 <button
@@ -1166,7 +1166,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           </span>
           <span className={`combo-pill ${combo >= 5 ? 'blazing' : combo >= 2 ? 'hot' : ''}`}>
             <Flame size={14} />
-            <span>{combo} 連斬</span>
+            <span>{combo} 連擊</span>
           </span>
         </div>
 
@@ -1300,7 +1300,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   <>
                     <CheckCircle2 size={18} />
                     <span>
-                      {combo >= 3 ? `斬獲成功！${combo} 連斬發威！` : '斬獲成功！觀念精準'}
+                      {combo >= 3 ? `答對得分！${combo} 連擊發威！` : '答對得分！觀念精準'}
                     </span>
                   </>
                 ) : isTimedOut ? (
@@ -1357,7 +1357,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <button type="button" className="primary-btn full-width" onClick={handleNext}>
                 <span>
                   {isDefeated
-                    ? '💀 生命歸零・查看戰報'
+                    ? '💔 生命歸零・查看戰報'
                     : currentIndex + 1 < questions.length
                       ? '下一題'
                       : '查看測驗成績單'}
@@ -1382,7 +1382,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     <div className="view-container">
       <div className={`summary-card ${isDefeated ? 'defeated' : ''}`}>
         {isDefeated ? (
-          <Skull size={46} className="icon-red" />
+          <Flame size={46} className="icon-danger" />
         ) : (
           <Award size={44} className={score >= 80 ? 'icon-amber' : 'icon-indigo'} />
         )}
@@ -1392,12 +1392,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
             {isSurvival && !isDefeated ? `・剩餘 ${lives} 命過關` : ''}
           </span>
         )}
-        <h2>{isDefeated ? '三命耗盡・挑戰陣亡！' : '試煉完成！'}</h2>
+        <h2>{isDefeated ? '三命耗盡・挑戰結束！' : '試煉完成！'}</h2>
         <div className="summary-score">{score} 分</div>
         <p className="section-sub">
           {isDefeated
-            ? `撐過 ${answers.length} / ${questions.length} 題（答對 ${correctTotal} 題）・最高連斬 ${maxCombo} 題`
-            : `答對 ${correctTotal} / ${questions.length} 題・最高連斬 ${maxCombo} 題`}
+            ? `撐過 ${answers.length} / ${questions.length} 題（答對 ${correctTotal} 題）・最高連擊 ${maxCombo} 題`
+            : `答對 ${correctTotal} / ${questions.length} 題・最高連擊 ${maxCombo} 題`}
           {timeoutTotal > 0 ? `・超時 ${timeoutTotal} 題` : ''}
         </p>
 

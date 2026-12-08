@@ -31,7 +31,7 @@ export function computeQualifiedAccuracy(answered: number, correct: number): num
 }
 
 /** 頭像表情符號預設選項（供個人檔案、F11 排行榜與 F12 即時對戰使用） */
-export const AVATAR_EMOJIS = ['💀', '🔥', '⚡', '🦊', '🦉', '👑', '🎯', '🐉', '🌙', '⚔️'] as const;
+export const AVATAR_EMOJIS = ['⚡', '🔥', '🚀', '🦊', '🦉', '👑', '🎯', '🐉', '🌙', '⚔️'] as const;
 
 export const DEFAULT_COMPETITIVE_META: UserCompetitiveMeta = {
   eloRating: 1000,
@@ -94,7 +94,7 @@ export function computeNextStreak(
 /** 由 UID 產生不曝露真實姓名的預設匿名暱稱 */
 export function buildDefaultNickname(uid: string): string {
   const suffix = uid.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || '0001';
-  return `收割者#${suffix}`;
+  return `速練者#${suffix}`;
 }
 
 /** 統計已斬獲（mastered）觀念總數 */

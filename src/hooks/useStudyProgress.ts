@@ -268,7 +268,7 @@ export function useStudyProgress() {
   const exportProgressJson = useCallback((): string => {
     return JSON.stringify(
       {
-        app: 'math-reaper',
+        app: 'mathsprint',
         schemaVersion: 1,
         exportedAt: new Date().toISOString(),
         data: store

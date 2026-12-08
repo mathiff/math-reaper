@@ -346,7 +346,7 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
     const a = document.createElement('a');
     const tag = statsScope === 'class' ? selectedClassId || 'class' : `global-${selectedBookFilter}`;
     a.href = url;
-    a.download = `math-reaper-stats-${tag}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `mathsprint-stats-${tag}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -905,7 +905,7 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
                   }}
                 >
                   <Zap size={16} />
-                  <span>前往死神即時對戰（開啟老師主持投影房）</span>
+                  <span>前往即時速練對戰（開啟老師主持投影房）</span>
                 </button>
               )}
             </div>
@@ -917,7 +917,7 @@ export const TeacherDashboardModal: React.FC<TeacherDashboardModalProps> = ({
                   <strong>F13 不雅暱稱／異常作弊審核佇列</strong>
                 </div>
                 <p>
-                  除了此處審核學生檢舉外，老師在「🏆 死神排行榜」中點任意玩家旁的「🛡️ 管理」也能當場改名、鎖定暱稱或踢出排行榜，即時生效！
+                  除了此處審核學生檢舉外，老師在「🏆 速練排行榜」中點任意玩家旁的「🛡️ 管理」也能當場改名、鎖定暱稱或踢出排行榜，即時生效！
                 </p>
               </div>
 
